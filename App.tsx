@@ -1,5 +1,7 @@
 // Pense-bête : capture rapide → pile à planifier → tri guidé → Google Calendar
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
+import { clearSharedPayloads, getSharedPayloads, useIncomingShare } from 'expo-sharing';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Linking, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -8,24 +10,74 @@ import * as db from './src/db';
 import { cleJour } from './src/dates';
 import Agenda from './src/ecrans/Agenda';
 import Capture from './src/ecrans/Capture';
+import Liste from './src/ecrans/Liste';
+import Listes from './src/ecrans/Listes';
 import Question from './src/ecrans/Question';
 import Reglages from './src/ecrans/Reglages';
 import Retard from './src/ecrans/Retard';
 import Tri from './src/ecrans/Tri';
 import UnJour from './src/ecrans/UnJour';
 import { Ecran } from './src/navigation';
-import { configurerNotifications, majRappelTri } from './src/notifications';
+import { configurerNotifications, majRappelTri, traiterReponse } from './src/notifications';
 import { S } from './src/theme';
+import { TYPES, TypeAjout } from './src/types';
 import { Bouton, Chargement } from './src/ui';
-
-db.initDb();
 
 /** Au-delà de cette absence, on refait le parcours d'ouverture (retards → tri → agenda) */
 const ABSENCE_MAX_MS = 30 * 60 * 1000;
 
+function ecranTri(): Ecran {
+  const ids = db.parStatut('inbox').map((e) => e.id);
+  return ids.length ? { nom: 'tri', ids } : { nom: 'agenda' };
+}
+
+/** Liens du widget : pensebete://capture?type=rappel, pensebete://tri */
+function ecranDepuisLien(url: string | null): Ecran | null {
+  if (!url || !url.startsWith('pensebete://')) return null;
+  const chemin = url.replace('pensebete://', '');
+  if (chemin.startsWith('tri')) return ecranTri();
+  if (chemin.startsWith('capture')) {
+    const type = /type=(\w+)/.exec(chemin)?.[1];
+    if (type === 'idee') return { nom: 'capture', versIdees: true };
+    return { nom: 'capture', type: type && type in TYPES ? (type as TypeAjout) : 'tache' };
+  }
+  return null;
+}
+
+/** Contenu reçu par « Partager vers Pense-bête » */
+function ecranDepuisPartage(): Ecran | null {
+  const recus = getSharedPayloads();
+  if (!recus.length) return null;
+  clearSharedPayloads();
+  const texte = recus
+    .map((p) => p.value)
+    .filter(Boolean)
+    .join('\n')
+    .trim();
+  return texte ? { nom: 'capture', texte } : null;
+}
+
+/** Notification touchée (hors boutons) */
+function ecranDepuisNotif(rep: Notifications.NotificationResponse | null): Ecran | null {
+  if (!rep || rep.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
+  const data = rep.notification.request.content.data as { lien?: string };
+  return data?.lien === 'tri' ? ecranTri() : null;
+}
+
 export default function App() {
   const [ecran, setEcran] = useState<Ecran>({ nom: 'demarrage' });
   const quitteLe = useRef<number | null>(null);
+  const lienInitialTraite = useRef(false);
+  /** Heure du dernier écran imposé par un lien / partage, pour ne pas l'écraser au démarrage */
+  const ecranImposeLe = useRef(0);
+  const partage = useIncomingShare();
+
+  const imposer = useCallback((e: Ecran | null) => {
+    if (!e) return false;
+    ecranImposeLe.current = Date.now();
+    setEcran(e);
+    return true;
+  }, []);
 
   /** Après les retards : on propose le tri s'il y a des éléments dans la pile */
   const apresRetards = useCallback(() => {
@@ -54,13 +106,48 @@ export default function App() {
       }
     }
     await majRappelTri();
+
+    // Ouverture par le widget, un partage ou une notification : on y va directement
+    let direct = ecranDepuisPartage();
+    if (!direct && !lienInitialTraite.current) {
+      lienInitialTraite.current = true;
+      direct = ecranDepuisLien((await Linking.getInitialURL()) ?? null);
+    }
+    if (!direct) {
+      direct = ecranDepuisNotif(Notifications.getLastNotificationResponse());
+      Notifications.clearLastNotificationResponse();
+    }
+    if (imposer(direct)) return;
+    if (Date.now() - ecranImposeLe.current < 3000) return; // un lien vient d'arriver pendant le démarrage
+
     if (db.enRetard(auj).length > 0) setEcran({ nom: 'retard' });
     else apresRetards();
-  }, [apresRetards]);
+  }, [apresRetards, imposer]);
 
   useEffect(() => {
     demarrer();
   }, [demarrer]);
+
+  // Appli déjà ouverte : lien du widget
+  useEffect(() => {
+    const abo = Linking.addEventListener('url', ({ url }) => imposer(ecranDepuisLien(url)));
+    return () => abo.remove();
+  }, [imposer]);
+
+  // Appli déjà ouverte : contenu partagé
+  useEffect(() => {
+    if (partage.sharedPayloads.length > 0 && ecran.nom !== 'demarrage') imposer(ecranDepuisPartage());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partage.sharedPayloads]);
+
+  // Notifications : boutons « +1 h / Demain / Fait » et appui sur la notification
+  useEffect(() => {
+    const abo = Notifications.addNotificationResponseReceivedListener((rep) => {
+      if (rep.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) imposer(ecranDepuisNotif(rep));
+      else traiterReponse(rep).catch(() => {});
+    });
+    return () => abo.remove();
+  }, [imposer]);
 
   // Retour dans l'appli après une longue absence → on refait le parcours d'ouverture
   useEffect(() => {
@@ -74,11 +161,12 @@ export default function App() {
     return () => abo.remove();
   }, [demarrer]);
 
-  // Bouton retour Android : revient à l'agenda
+  // Bouton retour Android
   useEffect(() => {
     const abo = BackHandler.addEventListener('hardwareBackPress', () => {
       if (['agenda', 'demarrage', 'permission'].includes(ecran.nom) || (ecran.nom === 'reglages' && ecran.premier)) return false;
-      setEcran({ nom: 'agenda' });
+      if (ecran.nom === 'liste') setEcran(ecran.retour ?? { nom: 'listes' });
+      else setEcran({ nom: 'agenda' });
       return true;
     });
     return () => abo.remove();
@@ -114,10 +202,24 @@ export default function App() {
       contenu = <Tri key={ecran.ids.join(',')} ids={ecran.ids} aller={setEcran} />;
       break;
     case 'capture':
-      contenu = <Capture aller={setEcran} />;
+      contenu = (
+        <Capture
+          key={`${ecran.type}-${ecran.versIdees}-${ecran.texte}-${ecranImposeLe.current}`}
+          aller={setEcran}
+          typeInitial={ecran.type}
+          versIdees={ecran.versIdees}
+          texteInitial={ecran.texte}
+        />
+      );
       break;
     case 'unjour':
       contenu = <UnJour aller={setEcran} />;
+      break;
+    case 'listes':
+      contenu = <Listes aller={setEcran} />;
+      break;
+    case 'liste':
+      contenu = <Liste key={ecran.id} id={ecran.id} retour={ecran.retour} aller={setEcran} />;
       break;
     default:
       contenu = <Agenda aller={setEcran} />;

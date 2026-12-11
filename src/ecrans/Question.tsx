@@ -4,7 +4,7 @@ import { ScrollView, Text, View } from 'react-native';
 import * as db from '../db';
 import { Aller } from '../navigation';
 import { S } from '../theme';
-import { TYPES } from '../types';
+import { infoType } from '../types';
 import { Bouton } from '../ui';
 
 export default function Question({ aller }: { aller: Aller }) {
@@ -20,7 +20,7 @@ export default function Question({ aller }: { aller: Aller }) {
         <View style={S.carte}>
           {elements.slice(0, 6).map((e) => (
             <Text key={e.id} style={S.texte} numberOfLines={1}>
-              {TYPES[e.type].emoji} {e.titre}
+              {infoType(e.type).emoji} {e.titre}
             </Text>
           ))}
           {n > 6 && <Text style={S.doux}>… et {n - 6} autre(s)</Text>}

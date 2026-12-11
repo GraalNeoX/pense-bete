@@ -5,7 +5,7 @@ import * as cal from '../calendar';
 import * as db from '../db';
 import { cleJour, depuisCle, formatJour, lireHeure } from '../dates';
 import { S } from '../theme';
-import { Element, TYPES } from '../types';
+import { Element, infoType } from '../types';
 import { Bouton, ChoixJour, EnTete } from '../ui';
 
 export default function Retard({ onTermine }: { onTermine: () => void }) {
@@ -41,9 +41,9 @@ export default function Retard({ onTermine }: { onTermine: () => void }) {
         )}
 
         {liste.map((el) => (
-          <View key={el.id} style={[S.carte, { borderLeftWidth: 5, borderLeftColor: TYPES[el.type].couleur }]}>
+          <View key={el.id} style={[S.carte, { borderLeftWidth: 5, borderLeftColor: infoType(el.type).couleur }]}>
             <Text style={[S.texte, { fontSize: 17, fontWeight: '600' }]}>
-              {TYPES[el.type].emoji} {el.titre}
+              {infoType(el.type).emoji} {el.titre}
             </Text>
             <Text style={S.doux}>Prévu : {el.jour ? formatJour(depuisCle(el.jour)) : '?'}</Text>
             <View style={S.enveloppe}>

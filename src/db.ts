@@ -1,6 +1,6 @@
-// Stockage local (SQLite) : pile à planifier, boîte à idées et suivi des éléments envoyés dans Calendar
+// Stockage local (SQLite) : pile à planifier, boîte à idées, listes de courses et suivi des éléments envoyés dans Calendar
 import * as SQLite from 'expo-sqlite';
-import { Element, Statut, TypeAjout } from './types';
+import { Article, Element, Liste, ListeResume, Statut, TypeAjout } from './types';
 
 const db = SQLite.openDatabaseSync('pensebete.db');
 
@@ -23,8 +23,34 @@ export function initDb() {
       cle TEXT PRIMARY KEY,
       valeur TEXT
     );
+    CREATE TABLE IF NOT EXISTS listes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nom TEXT NOT NULL,
+      elementId INTEGER,
+      creeLe TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS articles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      listeId INTEGER NOT NULL,
+      texte TEXT NOT NULL,
+      coche INTEGER NOT NULL DEFAULT 0,
+      ordre INTEGER NOT NULL DEFAULT 0
+    );
   `);
+  // Migrations de la V1
+  try {
+    db.execSync('ALTER TABLE elements ADD COLUMN repetition TEXT');
+  } catch {
+    /* colonne déjà présente */
+  }
+  // Les anciens types "idée" et "achat" deviennent des tâches
+  db.execSync(`UPDATE elements SET type = 'tache' WHERE type IN ('idee', 'achat')`);
 }
+
+// La base est prête dès l'import (utile pour le widget et les notifications en arrière-plan)
+initDb();
+
+// ---------- Éléments ----------
 
 export function ajouter(type: TypeAjout, titre: string, note = '', statut: Statut = 'inbox'): number {
   const r = db.runSync(
@@ -51,22 +77,30 @@ export function compter(statut: Statut): number {
   return r?.n ?? 0;
 }
 
-/** Tâches (et idées/achats datés) planifiées avant aujourd'hui et pas encore faites. */
+/** Tâches planifiées avant aujourd'hui et pas encore faites (hors tâches répétées) */
 export function enRetard(aujourdhui: string): Element[] {
   return db.getAllSync<Element>(
     `SELECT * FROM elements
-     WHERE statut = 'planifie' AND type IN ('tache', 'idee', 'achat') AND jour < ?
+     WHERE statut = 'planifie' AND type = 'tache' AND repetition IS NULL AND jour < ?
      ORDER BY jour`,
     aujourdhui
   );
 }
 
-/** Rappels et rendez-vous passés : rien à faire, on les range comme "faits". */
+/** Rappels et rendez-vous passés (non répétés) : rien à faire, on les range comme "faits". */
 export function archiverPasses(aujourdhui: string) {
   db.runSync(
     `UPDATE elements SET statut = 'fait'
-     WHERE statut = 'planifie' AND type IN ('rappel', 'rdv') AND jour < ?`,
+     WHERE statut = 'planifie' AND type IN ('rappel', 'rdv') AND repetition IS NULL AND jour < ?`,
     aujourdhui
+  );
+}
+
+/** Éléments auxquels on peut rattacher une liste */
+export function elementsRattachables(): Element[] {
+  return db.getAllSync<Element>(
+    `SELECT * FROM elements WHERE statut IN ('inbox', 'unjour', 'planifie')
+     ORDER BY CASE statut WHEN 'planifie' THEN 0 WHEN 'inbox' THEN 1 ELSE 2 END, jour, creeLe DESC`
   );
 }
 
@@ -80,7 +114,10 @@ export function modifier(id: number, champs: Partial<Omit<Element, 'id'>>) {
 
 export function supprimer(id: number) {
   db.runSync('DELETE FROM elements WHERE id = ?', id);
+  db.runSync('UPDATE listes SET elementId = NULL WHERE elementId = ?', id);
 }
+
+// ---------- Réglages ----------
 
 export function reglage(cle: string): string | null {
   return db.getFirstSync<{ valeur: string }>('SELECT valeur FROM reglages WHERE cle = ?', cle)?.valeur ?? null;
@@ -88,4 +125,62 @@ export function reglage(cle: string): string | null {
 
 export function enregistrerReglage(cle: string, valeur: string | null) {
   db.runSync('INSERT OR REPLACE INTO reglages (cle, valeur) VALUES (?, ?)', cle, valeur);
+}
+
+// ---------- Listes de courses ----------
+
+export function listes(): ListeResume[] {
+  return db.getAllSync<ListeResume>(
+    `SELECT l.*,
+       (SELECT COUNT(*) FROM articles a WHERE a.listeId = l.id) AS total,
+       (SELECT COUNT(*) FROM articles a WHERE a.listeId = l.id AND a.coche = 1) AS coches,
+       e.titre AS titreElement
+     FROM listes l LEFT JOIN elements e ON e.id = l.elementId
+     ORDER BY l.creeLe DESC`
+  );
+}
+
+export function lireListe(id: number): Liste | null {
+  return db.getFirstSync<Liste>('SELECT * FROM listes WHERE id = ?', id);
+}
+
+export function listesDeElement(elementId: number): Liste[] {
+  return db.getAllSync<Liste>('SELECT * FROM listes WHERE elementId = ? ORDER BY creeLe', elementId);
+}
+
+export function creerListe(nom: string, elementId: number | null = null): number {
+  const r = db.runSync(
+    'INSERT INTO listes (nom, elementId, creeLe) VALUES (?, ?, ?)',
+    nom.trim() || 'Liste',
+    elementId,
+    new Date().toISOString()
+  );
+  return Number(r.lastInsertRowId);
+}
+
+export function modifierListe(id: number, champs: Partial<Pick<Liste, 'nom' | 'elementId'>>) {
+  if (champs.nom !== undefined) db.runSync('UPDATE listes SET nom = ? WHERE id = ?', champs.nom.trim() || 'Liste', id);
+  if (champs.elementId !== undefined) db.runSync('UPDATE listes SET elementId = ? WHERE id = ?', champs.elementId, id);
+}
+
+export function supprimerListe(id: number) {
+  db.runSync('DELETE FROM articles WHERE listeId = ?', id);
+  db.runSync('DELETE FROM listes WHERE id = ?', id);
+}
+
+export function articles(listeId: number): Article[] {
+  return db.getAllSync<Article>('SELECT * FROM articles WHERE listeId = ? ORDER BY coche, ordre, id', listeId);
+}
+
+export function ajouterArticle(listeId: number, texte: string) {
+  const max = db.getFirstSync<{ m: number | null }>('SELECT MAX(ordre) AS m FROM articles WHERE listeId = ?', listeId);
+  db.runSync('INSERT INTO articles (listeId, texte, ordre) VALUES (?, ?, ?)', listeId, texte.trim(), (max?.m ?? 0) + 1);
+}
+
+export function cocherArticle(id: number, coche: boolean) {
+  db.runSync('UPDATE articles SET coche = ? WHERE id = ?', coche ? 1 : 0, id);
+}
+
+export function supprimerArticle(id: number) {
+  db.runSync('DELETE FROM articles WHERE id = ?', id);
 }

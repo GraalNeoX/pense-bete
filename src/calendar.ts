@@ -3,8 +3,8 @@ import * as Calendar from 'expo-calendar';
 import { Linking } from 'react-native';
 import * as db from './db';
 import { cleJour, depuisCle, Heure, lireHeure, texteHeure } from './dates';
-import { CleAgenda, Element, TYPES } from './types';
-import { annulerNotifTache, programmerNotifTache } from './notifications';
+import { CleAgenda, Element, infoType, Repetition } from './types';
+import { annulerNotif, programmerNotif } from './notifications';
 
 export interface InfoAgenda {
   id: string;
@@ -73,24 +73,56 @@ function bornes(p: Planif) {
   return { startDate: debut, endDate: fin, allDay: false, timeZone: FUSEAU };
 }
 
-/** Alarme (notification) selon le type d'ajout */
+/**
+ * Alarme Google selon le type d'ajout.
+ * - Rendez-vous : alerte Google 30 min avant
+ * - Tâche à une heure précise : alerte Google à l'heure
+ * - Rappels et tâches "journée entière" : pas d'alerte Google, c'est Pense-bête qui notifie
+ *   (avec les boutons de report pour les rappels, voir notifications.ts)
+ */
 function alarmes(el: Element, p: Planif): Calendar.Alarm[] {
-  // Journée entière : pas d'alarme Google (peu fiable sur ce type d'événement),
-  // c'est l'appli qui envoie sa propre notification le matin (voir notifications.ts)
-  if (!p.heure) return [];
+  if (!p.heure || el.type === 'rappel') return [];
   if (el.type === 'rdv') return [{ relativeOffset: -30 }];
   return [{ relativeOffset: 0 }];
 }
 
+const FREQUENCES: Record<Repetition, Calendar.Frequency> = {
+  semaine: Calendar.Frequency.WEEKLY,
+  mois: Calendar.Frequency.MONTHLY,
+  annee: Calendar.Frequency.YEARLY,
+};
+
+/** Description de l'événement : détail + listes rattachées */
+export function notesPour(el: Element): string {
+  const morceaux: string[] = [];
+  if (el.note) morceaux.push(el.note);
+  for (const l of db.listesDeElement(el.id)) {
+    const lignes = db.articles(l.id).map((a) => `${a.coche ? '☑' : '☐'} ${a.texte}`);
+    morceaux.push(`🛒 ${l.nom}\n${lignes.length ? lignes.join('\n') : '(vide)'}`);
+  }
+  morceaux.push('— Pense-bête');
+  return morceaux.join('\n\n');
+}
+
+/** Met à jour la description dans Google Calendar (après modification d'une liste) */
+export async function majNotesEvenement(elementId: number | null) {
+  if (!elementId) return;
+  const el = db.lire(elementId);
+  if (!el || el.statut !== 'planifie') return;
+  const evt = await evenement(el);
+  if (evt) await evt.update({ notes: notesPour(el) });
+}
+
 /** Crée l'événement dans Google Calendar et met à jour l'élément local */
 export async function planifier(el: Element, p: Planif): Promise<void> {
-  const calId = agendaConfigure(TYPES[el.type].agenda);
+  const calId = agendaConfigure(infoType(el.type).agenda);
   if (!calId) throw new Error("Aucun agenda choisi pour ce type. Va dans les réglages.");
   const agenda = await Calendar.ExpoCalendar.get(calId);
   const evt = await agenda.createEvent({
     title: el.titre,
-    notes: el.note ? `${el.note}\n\n— Pense-bête` : '— Pense-bête',
+    notes: notesPour(el),
     alarms: alarmes(el, p),
+    ...(el.repetition ? { recurrenceRule: { frequency: FREQUENCES[el.repetition] } } : {}),
     ...bornes(p),
   });
   db.modifier(el.id, {
@@ -100,7 +132,7 @@ export async function planifier(el: Element, p: Planif): Promise<void> {
     heure: p.heure ? texteHeure(p.heure) : null,
     dureeMin: p.dureeMin,
   });
-  if (!p.heure) await programmerNotifTache(el, p.jour);
+  await programmerNotif(el, p);
 }
 
 async function evenement(el: Element): Promise<Calendar.ExpoCalendarEvent | null> {
@@ -116,7 +148,7 @@ export async function marquerFait(el: Element) {
   const evt = await evenement(el);
   if (evt && !evt.title.startsWith('✅')) await evt.update({ title: `✅ ${evt.title}` });
   db.modifier(el.id, { statut: 'fait' });
-  await annulerNotifTache(el.id);
+  await annulerNotif(el.id);
 }
 
 export async function reporter(el: Element, p: Planif) {
@@ -128,15 +160,15 @@ export async function reporter(el: Element, p: Planif) {
   }
   await evt.update({ ...bornes(p), alarms: alarmes(el, p) });
   db.modifier(el.id, { jour: cleJour(p.jour), heure: p.heure ? texteHeure(p.heure) : null, dureeMin: p.dureeMin });
-  await annulerNotifTache(el.id);
-  if (!p.heure) await programmerNotifTache(el, p.jour);
+  await annulerNotif(el.id);
+  await programmerNotif(el, p);
 }
 
 export async function abandonner(el: Element) {
   const evt = await evenement(el);
   if (evt) await evt.delete();
   db.modifier(el.id, { statut: 'abandonne' });
-  await annulerNotifTache(el.id);
+  await annulerNotif(el.id);
 }
 
 /**
@@ -150,12 +182,12 @@ export async function synchroniser(el: Element): Promise<boolean> {
   const evt = await evenement(el);
   if (!evt) {
     db.modifier(el.id, { statut: 'abandonne' });
-    await annulerNotifTache(el.id);
+    await annulerNotif(el.id);
     return false;
   }
   if (evt.title.startsWith('✅')) {
     db.modifier(el.id, { statut: 'fait' });
-    await annulerNotifTache(el.id);
+    await annulerNotif(el.id);
     return false;
   }
   const debut = new Date(evt.startDate);

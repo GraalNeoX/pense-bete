@@ -3,12 +3,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import * as cal from '../calendar';
 import * as db from '../db';
-import { analyserTexte, formatJourHeure, Heure } from '../dates';
+import { analyserTexte, formatJourHeure, Heure, texteHeure } from '../dates';
 import { Aller } from '../navigation';
 import { majRappelTri } from '../notifications';
 import { choisirHeure } from '../pickers';
 import { C, S } from '../theme';
-import { Element, ORDRE_TYPES, TYPES, TypeAjout } from '../types';
+import { Element, infoType, LIBELLES_REPETITION, ORDRE_TYPES, Repetition, TYPES, TypeAjout } from '../types';
 import { Bouton, ChoixJour, EnTete, Puce } from '../ui';
 
 const DUREES = [
@@ -18,13 +18,24 @@ const DUREES = [
   { libelle: '½ journée', min: 240 },
 ];
 
+const HEURES_RAPIDES: { libelle: string; heure: Heure }[] = [
+  { libelle: 'Matin 9 h', heure: { h: 9, m: 0 } },
+  { libelle: 'Midi', heure: { h: 12, m: 0 } },
+  { libelle: 'Après-midi 14 h', heure: { h: 14, m: 0 } },
+  { libelle: 'Soir 20 h', heure: { h: 20, m: 0 } },
+];
+
+const memeHeure = (a: Heure | null, b: Heure | null) => !!a && !!b && a.h === b.h && a.m === b.m;
+
 export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
   const [index, setIndex] = useState(0);
   const [el, setEl] = useState<Element | null>(null);
   const [titre, setTitre] = useState('');
   const [type, setType] = useState<TypeAjout>('tache');
   const [avecHeure, setAvecHeure] = useState(false);
+  const [heure, setHeure] = useState<Heure | null>(null);
   const [duree, setDuree] = useState(60);
+  const [repetition, setRepetition] = useState<Repetition | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [traites, setTraites] = useState(0);
 
@@ -35,11 +46,14 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
       const e = db.lire(ids[i]);
       if (e && e.statut === 'inbox') {
         if (i !== index) setIndex(i);
+        const sugg = analyserTexte(e.titre);
         setEl(e);
         setTitre(e.titre);
-        setType(e.type);
-        setAvecHeure(!!analyserTexte(e.titre)?.heure);
+        setType(TYPES[e.type] ? e.type : 'tache');
+        setAvecHeure(!!sugg?.heure);
+        setHeure(sugg?.heure ?? null);
         setDuree(60);
+        setRepetition(null);
         return;
       }
       i++;
@@ -55,31 +69,43 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
     setIndex((i) => i + 1);
   }
 
-  /** Enregistre les modifications de titre/type avant une action */
+  /** Enregistre titre / type / répétition avant une action */
   function elementAJour(): Element {
     const t = titre.trim() || el!.titre;
-    db.modifier(el!.id, { titre: t, type });
-    return { ...el!, titre: t, type };
+    db.modifier(el!.id, { titre: t, type, repetition });
+    return { ...el!, titre: t, type, repetition };
   }
 
   async function planifierLe(jour: Date, heureProposee?: Heure | null) {
     if (!el || occupe) return;
     const besoinHeure = TYPES[type].heureObligatoire || avecHeure || !!heureProposee;
-    let heure: Heure | null = null;
+    let h: Heure | null = null;
     if (besoinHeure) {
-      heure = heureProposee ?? (await choisirHeure(suggestion?.heure ?? { h: 9, m: 0 }));
-      if (!heure) return; // annulé
+      h = heureProposee ?? heure ?? (await choisirHeure(suggestion?.heure ?? { h: 9, m: 0 }));
+      if (!h) return; // annulé
     }
     const dureeMin = type === 'rdv' ? duree : type === 'rappel' ? 15 : 30;
     setOccupe(true);
     try {
-      await cal.planifier(elementAJour(), { jour, heure, dureeMin });
+      await cal.planifier(elementAJour(), { jour, heure: h, dureeMin });
       suivant();
     } catch (e: any) {
       Alert.alert('Impossible d’ajouter à l’agenda', e?.message ?? String(e));
     } finally {
       setOccupe(false);
     }
+  }
+
+  async function autreHeure() {
+    const h = await choisirHeure(heure ?? { h: 9, m: 0 });
+    if (h) setHeure(h);
+  }
+
+  function ouvrirListe() {
+    const e = elementAJour();
+    const existante = db.listesDeElement(e.id)[0];
+    const id = existante?.id ?? db.creerListe(e.titre, e.id);
+    aller({ nom: 'liste', id, retour: { nom: 'tri', ids } });
   }
 
   function action(statut: 'unjour' | 'fait') {
@@ -122,8 +148,11 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
     );
   }
 
-  const info = TYPES[type];
+  const info = infoType(type);
   const restants = ids.length - index;
+  const besoinHeure = info.heureObligatoire || avecHeure;
+  const nbListes = db.listesDeElement(el.id).length;
+  const heurePerso = heure && !HEURES_RAPIDES.some((r) => memeHeure(r.heure, heure));
 
   return (
     <View style={S.ecran}>
@@ -140,6 +169,7 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
             {ORDRE_TYPES.map((t) => (
               <Puce key={t} texte={`${TYPES[t].emoji} ${TYPES[t].libelle}`} actif={type === t} couleur={TYPES[t].couleur} onPress={() => setType(t)} />
             ))}
+            <Puce texte={nbListes ? '🛒 Liste ✓' : '🛒 + Liste'} onPress={ouvrirListe} />
           </View>
         </View>
 
@@ -159,6 +189,16 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
             <Puce texte="À une heure précise" actif={avecHeure} onPress={() => setAvecHeure(true)} />
           </View>
         )}
+
+        {besoinHeure && (
+          <View style={S.enveloppe}>
+            {HEURES_RAPIDES.map((r) => (
+              <Puce key={r.libelle} texte={r.libelle} actif={memeHeure(r.heure, heure)} onPress={() => setHeure(r.heure)} />
+            ))}
+            <Puce texte={heurePerso ? `⏱ ${texteHeure(heure!)}` : '⏱ Autre…'} actif={!!heurePerso} onPress={autreHeure} />
+          </View>
+        )}
+
         {type === 'rdv' && (
           <View style={S.enveloppe}>
             <Text style={[S.doux, { alignSelf: 'center' }]}>Durée :</Text>
@@ -167,6 +207,14 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
             ))}
           </View>
         )}
+
+        <View style={S.enveloppe}>
+          <Text style={[S.doux, { alignSelf: 'center' }]}>Répéter :</Text>
+          <Puce texte="Non" actif={repetition === null} onPress={() => setRepetition(null)} />
+          {(Object.keys(LIBELLES_REPETITION) as Repetition[]).map((r) => (
+            <Puce key={r} texte={LIBELLES_REPETITION[r]} actif={repetition === r} onPress={() => setRepetition(r)} />
+          ))}
+        </View>
 
         <ChoixJour onJour={(d) => planifierLe(d)} />
 

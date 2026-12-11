@@ -1,4 +1,4 @@
-// Écran principal : les 14 prochains jours + accès pile à planifier, boîte à idées, ajout
+// Écran principal : les 14 prochains jours + accès pile à planifier, boîte à idées, listes, ajout
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import * as cal from '../calendar';
@@ -61,9 +61,10 @@ export default function Agenda({ aller }: { aller: Aller }) {
           />
         )}
         <View style={S.ligne}>
-          <Bouton titre={`💡 Boîte à idées (${nbUnJour})`} variante="secondaire" onPress={() => aller({ nom: 'unjour' })} style={{ flex: 1 }} />
-          <Bouton titre="📅 Google Agenda" variante="secondaire" onPress={() => cal.ouvrirGoogleAgenda()} style={{ flex: 1 }} />
+          <Bouton titre={`💡 Idées (${nbUnJour})`} variante="secondaire" onPress={() => aller({ nom: 'unjour' })} style={{ flex: 1 }} />
+          <Bouton titre="🛒 Listes" variante="secondaire" onPress={() => aller({ nom: 'listes' })} style={{ flex: 1 }} />
         </View>
+        <Bouton titre="📅 Ouvrir Google Agenda" variante="discret" onPress={() => cal.ouvrirGoogleAgenda()} />
 
         {erreur && <Text style={{ color: C.danger }}>{erreur}</Text>}
         {evts && evts.length === 0 && <Text style={S.doux}>Rien de prévu dans les 14 prochains jours.</Text>}

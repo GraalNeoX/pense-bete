@@ -38,7 +38,7 @@ export function Bouton({
         style,
       ]}
     >
-      <Text style={{ color: couleur, fontSize: 15, fontWeight: '600' }}>{titre}</Text>
+      <Text style={{ color: couleur, fontSize: 15, fontWeight: '600', textAlign: 'center' }}>{titre}</Text>
     </Pressable>
   );
 }

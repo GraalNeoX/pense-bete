@@ -1,9 +1,11 @@
 // Types partagés de l'appli Pense-bête
 
-export type TypeAjout = 'tache' | 'rappel' | 'rdv' | 'idee' | 'achat';
+export type TypeAjout = 'tache' | 'rappel' | 'rdv';
 
-/** Les 3 agendas Google utilisés (idées et achats datés vont dans "Tâches"). */
+/** Les 3 agendas Google utilisés */
 export type CleAgenda = 'tache' | 'rappel' | 'rdv';
+
+export type Repetition = 'semaine' | 'mois' | 'annee';
 
 export type Statut =
   | 'inbox' // dans la pile à planifier plus tard
@@ -24,6 +26,7 @@ export interface Element {
   /** Heure "HH:MM" ou null si journée entière */
   heure: string | null;
   dureeMin: number;
+  repetition: Repetition | null;
   creeLe: string;
 }
 
@@ -40,14 +43,44 @@ export const TYPES: Record<TypeAjout, InfoType> = {
   tache: { libelle: 'Tâche', emoji: '✅', couleur: '#2E7D32', agenda: 'tache', heureObligatoire: false },
   rappel: { libelle: 'Rappel', emoji: '⏰', couleur: '#E65100', agenda: 'rappel', heureObligatoire: true },
   rdv: { libelle: 'Rendez-vous', emoji: '📅', couleur: '#1565C0', agenda: 'rdv', heureObligatoire: true },
-  idee: { libelle: 'Idée', emoji: '💡', couleur: '#8E24AA', agenda: 'tache', heureObligatoire: false },
-  achat: { libelle: 'Achat', emoji: '🛒', couleur: '#00838F', agenda: 'tache', heureObligatoire: false },
 };
 
-export const ORDRE_TYPES: TypeAjout[] = ['tache', 'rappel', 'rdv', 'idee', 'achat'];
+/** Infos d'un type (les anciens types "idée" / "achat" sont traités comme des tâches) */
+export function infoType(t: string): InfoType {
+  return TYPES[t as TypeAjout] ?? TYPES.tache;
+}
+
+export const ORDRE_TYPES: TypeAjout[] = ['tache', 'rappel', 'rdv'];
 
 export const LIBELLES_AGENDAS: Record<CleAgenda, string> = {
-  tache: 'Tâches (et idées / achats datés)',
+  tache: 'Tâches',
   rappel: 'Rappels',
   rdv: 'Rendez-vous',
 };
+
+export const LIBELLES_REPETITION: Record<Repetition, string> = {
+  semaine: 'Chaque semaine',
+  mois: 'Chaque mois',
+  annee: 'Chaque année',
+};
+
+export interface Liste {
+  id: number;
+  nom: string;
+  elementId: number | null;
+  creeLe: string;
+}
+
+export interface ListeResume extends Liste {
+  total: number;
+  coches: number;
+  titreElement: string | null;
+}
+
+export interface Article {
+  id: number;
+  listeId: number;
+  texte: string;
+  coche: number; // 0 / 1
+  ordre: number;
+}

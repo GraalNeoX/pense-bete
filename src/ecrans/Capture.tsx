@@ -8,9 +8,21 @@ import { C, S } from '../theme';
 import { ORDRE_TYPES, TYPES, TypeAjout } from '../types';
 import { Bouton, EnTete, Puce } from '../ui';
 
-export default function Capture({ aller }: { aller: Aller }) {
-  const [type, setType] = useState<TypeAjout>('tache');
-  const [titre, setTitre] = useState('');
+export default function Capture({
+  aller,
+  typeInitial,
+  versIdees,
+  texteInitial,
+}: {
+  aller: Aller;
+  typeInitial?: TypeAjout;
+  /** Ouvert depuis le bouton 💡 du widget : "Entrée" range dans la boîte à idées */
+  versIdees?: boolean;
+  /** Texte reçu par "Partager vers Pense-bête" */
+  texteInitial?: string;
+}) {
+  const [type, setType] = useState<TypeAjout>(typeInitial ?? 'tache');
+  const [titre, setTitre] = useState(texteInitial ?? '');
   const [note, setNote] = useState('');
   const [avecNote, setAvecNote] = useState(false);
   const [ajoutes, setAjoutes] = useState({ pile: 0, idees: 0 });
@@ -41,7 +53,7 @@ export default function Capture({ aller }: { aller: Aller }) {
 
   return (
     <KeyboardAvoidingView style={S.ecran} behavior="height">
-      <EnTete titre="Nouvel ajout" retour={() => aller({ nom: 'agenda' })} />
+      <EnTete titre={versIdees ? 'Nouvelle idée' : 'Nouvel ajout'} retour={() => aller({ nom: 'agenda' })} />
       <ScrollView contentContainerStyle={S.contenu} keyboardShouldPersistTaps="handled">
         <View style={S.enveloppe}>
           {ORDRE_TYPES.map((t) => (
@@ -57,7 +69,7 @@ export default function Capture({ aller }: { aller: Aller }) {
 
         <TextInput
           style={[S.champ, { minHeight: 70, textAlignVertical: 'top' }]}
-          placeholder="À quoi penses-tu ? (ex. appeler le garage jeudi 10h)"
+          placeholder={versIdees ? 'Ton idée…' : 'À quoi penses-tu ? (ex. appeler le garage jeudi 10h)'}
           placeholderTextColor={C.doux}
           value={titre}
           onChangeText={setTitre}
@@ -65,7 +77,7 @@ export default function Capture({ aller }: { aller: Aller }) {
           multiline
           returnKeyType="done"
           submitBehavior="submit"
-          onSubmitEditing={() => ranger('pile')}
+          onSubmitEditing={() => ranger(versIdees ? 'idees' : 'pile')}
         />
 
         {avecNote ? (
@@ -81,9 +93,14 @@ export default function Capture({ aller }: { aller: Aller }) {
           <Bouton titre="+ Ajouter un détail" variante="discret" onPress={() => setAvecNote(true)} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
         )}
 
-        <Bouton titre="🗓️ Planifier tout de suite" onPress={planifierMaintenant} desactive={!valide} />
-        <Bouton titre="📥 Pile à planifier plus tard" variante="secondaire" onPress={() => ranger('pile')} desactive={!valide} />
-        <Bouton titre="💡 Boîte à idées" variante="secondaire" onPress={() => ranger('idees')} desactive={!valide} />
+        <View style={S.ligne}>
+          <Bouton titre={'🗓️\nPlanifier'} onPress={planifierMaintenant} desactive={!valide} style={{ flex: 1 }} />
+          <Bouton titre={'📥\nPile'} variante="secondaire" onPress={() => ranger('pile')} desactive={!valide} style={{ flex: 1 }} />
+          <Bouton titre={'💡\nIdées'} variante="secondaire" onPress={() => ranger('idees')} desactive={!valide} style={{ flex: 1 }} />
+        </View>
+        <Text style={[S.doux, { textAlign: 'center' }]}>
+          Planifier maintenant · Pile à planifier plus tard · Boîte à idées
+        </Text>
 
         {ajoutes.pile + ajoutes.idees > 0 && (
           <Text style={[S.doux, { textAlign: 'center', color: C.succes }]}>
