@@ -1,0 +1,212 @@
+// Lien avec Google Calendar via l'agenda Android (expo-calendar, API "next" du SDK 58)
+import * as Calendar from 'expo-calendar';
+import { Linking } from 'react-native';
+import * as db from './db';
+import { cleJour, depuisCle, Heure, lireHeure, texteHeure } from './dates';
+import { CleAgenda, Element, TYPES } from './types';
+import { annulerNotifTache, programmerNotifTache } from './notifications';
+
+export interface InfoAgenda {
+  id: string;
+  titre: string;
+  compte: string;
+  couleur: string;
+  principal: boolean;
+}
+
+export interface Planif {
+  jour: Date;
+  heure: Heure | null; // null = journée entière
+  dureeMin: number;
+}
+
+export interface EvenementAffiche {
+  id: string;
+  titre: string;
+  debut: Date;
+  journee: boolean;
+  couleur: string;
+  evt: Calendar.ExpoCalendarEvent;
+}
+
+const FUSEAU = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris';
+
+export async function demanderPermission(): Promise<boolean> {
+  const actuel = await Calendar.getCalendarPermissions();
+  if (actuel.granted) return true;
+  const r = await Calendar.requestCalendarPermissions();
+  return r.granted;
+}
+
+export async function listerAgendas(): Promise<InfoAgenda[]> {
+  const tous = await Calendar.getCalendars();
+  return tous
+    .filter((c) => c.allowsModifications)
+    .map((c) => ({
+      id: c.id,
+      titre: c.title,
+      compte: c.source?.name ?? '',
+      couleur: c.color ?? '#999',
+      principal: !!c.isPrimary,
+    }))
+    .sort((a, b) => a.compte.localeCompare(b.compte) || Number(b.principal) - Number(a.principal) || a.titre.localeCompare(b.titre));
+}
+
+export function agendaConfigure(cle: CleAgenda): string | null {
+  return db.reglage(`agenda_${cle}`);
+}
+
+export function agendasOk(): boolean {
+  return (['tache', 'rappel', 'rdv'] as CleAgenda[]).every((c) => !!agendaConfigure(c));
+}
+
+/** Dates de début/fin + fuseau à donner à Calendar */
+function bornes(p: Planif) {
+  if (!p.heure) {
+    // Journée entière : Android exige minuit UTC et le fuseau UTC
+    const debut = new Date(Date.UTC(p.jour.getFullYear(), p.jour.getMonth(), p.jour.getDate()));
+    const fin = new Date(debut.getTime() + 86400000);
+    return { startDate: debut, endDate: fin, allDay: true, timeZone: 'UTC' };
+  }
+  const debut = new Date(p.jour.getFullYear(), p.jour.getMonth(), p.jour.getDate(), p.heure.h, p.heure.m);
+  const fin = new Date(debut.getTime() + p.dureeMin * 60000);
+  return { startDate: debut, endDate: fin, allDay: false, timeZone: FUSEAU };
+}
+
+/** Alarme (notification) selon le type d'ajout */
+function alarmes(el: Element, p: Planif): Calendar.Alarm[] {
+  // Journée entière : pas d'alarme Google (peu fiable sur ce type d'événement),
+  // c'est l'appli qui envoie sa propre notification le matin (voir notifications.ts)
+  if (!p.heure) return [];
+  if (el.type === 'rdv') return [{ relativeOffset: -30 }];
+  return [{ relativeOffset: 0 }];
+}
+
+/** Crée l'événement dans Google Calendar et met à jour l'élément local */
+export async function planifier(el: Element, p: Planif): Promise<void> {
+  const calId = agendaConfigure(TYPES[el.type].agenda);
+  if (!calId) throw new Error("Aucun agenda choisi pour ce type. Va dans les réglages.");
+  const agenda = await Calendar.ExpoCalendar.get(calId);
+  const evt = await agenda.createEvent({
+    title: el.titre,
+    notes: el.note ? `${el.note}\n\n— Pense-bête` : '— Pense-bête',
+    alarms: alarmes(el, p),
+    ...bornes(p),
+  });
+  db.modifier(el.id, {
+    statut: 'planifie',
+    eventId: evt.id,
+    jour: cleJour(p.jour),
+    heure: p.heure ? texteHeure(p.heure) : null,
+    dureeMin: p.dureeMin,
+  });
+  if (!p.heure) await programmerNotifTache(el, p.jour);
+}
+
+async function evenement(el: Element): Promise<Calendar.ExpoCalendarEvent | null> {
+  if (!el.eventId) return null;
+  try {
+    return await Calendar.ExpoCalendarEvent.get(el.eventId);
+  } catch {
+    return null;
+  }
+}
+
+export async function marquerFait(el: Element) {
+  const evt = await evenement(el);
+  if (evt && !evt.title.startsWith('✅')) await evt.update({ title: `✅ ${evt.title}` });
+  db.modifier(el.id, { statut: 'fait' });
+  await annulerNotifTache(el.id);
+}
+
+export async function reporter(el: Element, p: Planif) {
+  const evt = await evenement(el);
+  if (!evt) {
+    // L'événement a disparu de l'agenda : on le recrée
+    await planifier(el, p);
+    return;
+  }
+  await evt.update({ ...bornes(p), alarms: alarmes(el, p) });
+  db.modifier(el.id, { jour: cleJour(p.jour), heure: p.heure ? texteHeure(p.heure) : null, dureeMin: p.dureeMin });
+  await annulerNotifTache(el.id);
+  if (!p.heure) await programmerNotifTache(el, p.jour);
+}
+
+export async function abandonner(el: Element) {
+  const evt = await evenement(el);
+  if (evt) await evt.delete();
+  db.modifier(el.id, { statut: 'abandonne' });
+  await annulerNotifTache(el.id);
+}
+
+/**
+ * Vérifie ce que l'utilisateur a pu changer directement dans Google Calendar :
+ * - événement supprimé → abandonné
+ * - titre commençant par ✅ → fait
+ * - date déplacée → on reprend la nouvelle date
+ * Renvoie true si l'élément est toujours "planifié".
+ */
+export async function synchroniser(el: Element): Promise<boolean> {
+  const evt = await evenement(el);
+  if (!evt) {
+    db.modifier(el.id, { statut: 'abandonne' });
+    await annulerNotifTache(el.id);
+    return false;
+  }
+  if (evt.title.startsWith('✅')) {
+    db.modifier(el.id, { statut: 'fait' });
+    await annulerNotifTache(el.id);
+    return false;
+  }
+  const debut = new Date(evt.startDate);
+  const jour = evt.allDay ? new Date(debut.getUTCFullYear(), debut.getUTCMonth(), debut.getUTCDate()) : debut;
+  const nouveauJour = cleJour(jour);
+  if (nouveauJour !== el.jour) db.modifier(el.id, { jour: nouveauJour });
+  return true;
+}
+
+export function planifActuelle(el: Element): Planif | null {
+  if (!el.jour) return null;
+  return { jour: depuisCle(el.jour), heure: lireHeure(el.heure), dureeMin: el.dureeMin };
+}
+
+/** Événements à venir dans les 3 agendas de l'appli */
+export async function prochains(jours = 14): Promise<EvenementAffiche[]> {
+  const ids = Array.from(new Set((['tache', 'rappel', 'rdv'] as CleAgenda[]).map(agendaConfigure).filter((x): x is string => !!x)));
+  if (ids.length === 0) return [];
+  const couleurs = new Map<string, string>();
+  for (const id of ids) {
+    try {
+      const a = await Calendar.ExpoCalendar.get(id);
+      couleurs.set(id, a.color ?? '#999');
+    } catch {
+      /* agenda supprimé */
+    }
+  }
+  const maintenant = new Date();
+  const debut = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
+  const fin = new Date(debut.getTime() + jours * 86400000);
+  const evts = await Calendar.listEvents([...couleurs.keys()], debut, fin);
+  return evts
+    .map((e) => {
+      const d = new Date(e.startDate);
+      return {
+        id: e.instanceId ?? e.id,
+        titre: e.title,
+        // Journée entière : la date est à minuit UTC, on la ramène au jour local
+        debut: e.allDay ? new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : d,
+        journee: e.allDay,
+        couleur: couleurs.get(e.calendarId) ?? '#999',
+        evt: e,
+      };
+    })
+    .sort((a, b) => a.debut.getTime() - b.debut.getTime() || Number(b.journee) - Number(a.journee));
+}
+
+export async function ouvrirGoogleAgenda(date = new Date()) {
+  try {
+    await Linking.openURL(`content://com.android.calendar/time/${date.getTime()}`);
+  } catch {
+    /* pas d'appli agenda */
+  }
+}
