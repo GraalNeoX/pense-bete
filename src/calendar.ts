@@ -1,5 +1,6 @@
 // Lien avec Google Calendar via l'agenda Android (expo-calendar, API "next" du SDK 58)
 import * as Calendar from 'expo-calendar';
+import * as IntentLauncher from 'expo-intent-launcher';
 import { Linking } from 'react-native';
 import * as db from './db';
 import { cleJour, depuisCle, Heure, lireHeure, texteHeure } from './dates';
@@ -233,6 +234,25 @@ export async function prochains(jours = 14): Promise<EvenementAffiche[]> {
       };
     })
     .sort((a, b) => a.debut.getTime() - b.debut.getTime() || Number(b.journee) - Number(a.journee));
+}
+
+/**
+ * Ouvre un événement dans Google Agenda.
+ * Google Agenda a besoin des heures de début/fin en plus de l'identifiant,
+ * sinon il répond « L'événement demandé est introuvable ».
+ */
+export async function ouvrirEvenement(e: EvenementAffiche) {
+  try {
+    await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+      data: `content://com.android.calendar/events/${e.evt.id}`,
+      extra: {
+        beginTime: new Date(e.evt.startDate).getTime(),
+        endTime: new Date(e.evt.endDate).getTime(),
+      },
+    });
+  } catch {
+    await ouvrirGoogleAgenda(e.debut);
+  }
 }
 
 export async function ouvrirGoogleAgenda(date = new Date()) {

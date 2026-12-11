@@ -75,7 +75,7 @@ export default function Agenda({ aller }: { aller: Aller }) {
             {g.items.map((e) => (
               <Pressable
                 key={e.id}
-                onPress={() => e.evt.openInCalendar().catch(() => cal.ouvrirGoogleAgenda(e.debut))}
+                onPress={() => cal.ouvrirEvenement(e)}
                 style={({ pressed }) => [S.carte, S.ligne, { paddingVertical: 12, opacity: pressed ? 0.7 : 1 }]}
               >
                 <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: e.couleur }} />

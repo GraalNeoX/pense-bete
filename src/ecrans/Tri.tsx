@@ -149,7 +149,6 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
   }
 
   const info = infoType(type);
-  const restants = ids.length - index;
   const besoinHeure = info.heureObligatoire || avecHeure;
   const nbListes = db.listesDeElement(el.id).length;
   const heurePerso = heure && !HEURES_RAPIDES.some((r) => memeHeure(r.heure, heure));
@@ -159,7 +158,7 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
       <EnTete
         titre="À planifier"
         retour={() => aller({ nom: 'agenda' })}
-        droite={<Text style={S.doux}>{restants > 1 ? `encore ${restants}` : 'dernier'}</Text>}
+        droite={ids.length > 1 ? <Text style={S.doux}>{`${index + 1} / ${ids.length}`}</Text> : undefined}
       />
       <ScrollView contentContainerStyle={S.contenu} keyboardShouldPersistTaps="handled">
         <View style={[S.carte, { borderLeftWidth: 5, borderLeftColor: info.couleur }]}>
