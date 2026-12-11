@@ -1,6 +1,13 @@
-// Widget d'écran d'accueil : 4 boutons d'ajout rapide + accès à la pile à planifier
+// Widget d'écran d'accueil : 4 boutons d'ajout rapide + accès à la pile à planifier.
+// S'adapte à sa taille : compact en 2 × 1, avec textes quand on l'agrandit.
 import React from 'react';
-import { FlexWidget, requestWidgetUpdate, TextWidget, type WidgetTaskHandlerProps } from 'react-native-android-widget';
+import {
+  FlexWidget,
+  requestWidgetUpdate,
+  TextWidget,
+  type WidgetInfo,
+  type WidgetTaskHandlerProps,
+} from 'react-native-android-widget';
 import * as db from './db';
 
 export const NOM_WIDGET = 'AjoutRapide';
@@ -12,6 +19,39 @@ const BOUTONS = [
   { emoji: '💡', libelle: 'Idée', lien: 'pensebete://capture?type=idee' },
 ] as const;
 
+/** Version compacte (2 × 1) : une seule ligne d'icônes + la pile */
+export function WidgetCompact({ nbPile }: { nbPile: number }) {
+  const case_ = { flex: 1, height: 'match_parent', borderRadius: 12, alignItems: 'center', justifyContent: 'center' } as const;
+  return (
+    <FlexWidget
+      style={{
+        height: 'match_parent',
+        width: 'match_parent',
+        flexDirection: 'row',
+        backgroundColor: '#FFFFFF',
+        borderRadius: 16,
+        padding: 4,
+        flexGap: 4,
+      }}
+    >
+      {BOUTONS.map((b) => (
+        <FlexWidget key={b.libelle} clickAction="OPEN_URI" clickActionData={{ uri: b.lien }} style={{ ...case_, backgroundColor: '#E8EAF6' }}>
+          <TextWidget text={b.emoji} style={{ fontSize: 18 }} />
+        </FlexWidget>
+      ))}
+      <FlexWidget
+        clickAction="OPEN_URI"
+        clickActionData={{ uri: 'pensebete://tri' }}
+        style={{ ...case_, backgroundColor: nbPile > 0 ? '#3949AB' : '#F1F1EF' }}
+      >
+        <TextWidget text="📥" style={{ fontSize: 13 }} />
+        <TextWidget text={String(nbPile)} style={{ fontSize: 12, fontWeight: '700', color: nbPile > 0 ? '#FFFFFF' : '#6B6B6B' }} />
+      </FlexWidget>
+    </FlexWidget>
+  );
+}
+
+/** Version large (agrandie) : icônes avec texte + barre de la pile */
 export function WidgetAjout({ nbPile }: { nbPile: number }) {
   return (
     <FlexWidget
@@ -66,14 +106,16 @@ export function WidgetAjout({ nbPile }: { nbPile: number }) {
   );
 }
 
-function rendu() {
-  return <WidgetAjout nbPile={db.compter('inbox')} />;
+/** Choisit la version selon la taille du widget (en dp) */
+function rendu(info: WidgetInfo) {
+  const nbPile = db.compter('inbox');
+  return info.height < 100 ? <WidgetCompact nbPile={nbPile} /> : <WidgetAjout nbPile={nbPile} />;
 }
 
 /** Appelé par Android (ajout, mise à jour, redimensionnement du widget) */
-export async function widgetTaskHandler({ widgetAction, renderWidget }: WidgetTaskHandlerProps) {
+export async function widgetTaskHandler({ widgetAction, widgetInfo, renderWidget }: WidgetTaskHandlerProps) {
   if (widgetAction === 'WIDGET_ADDED' || widgetAction === 'WIDGET_UPDATE' || widgetAction === 'WIDGET_RESIZED') {
-    renderWidget(rendu());
+    renderWidget(rendu(widgetInfo));
   }
 }
 
