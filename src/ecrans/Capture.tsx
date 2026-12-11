@@ -13,23 +13,24 @@ export default function Capture({ aller }: { aller: Aller }) {
   const [titre, setTitre] = useState('');
   const [note, setNote] = useState('');
   const [avecNote, setAvecNote] = useState(false);
-  const [ajoutes, setAjoutes] = useState(0);
+  const [ajoutes, setAjoutes] = useState({ pile: 0, idees: 0 });
 
   const valide = titre.trim().length > 0;
 
-  function enregistrer(): number {
-    const id = db.ajouter(type, titre, note);
+  function enregistrer(statut: 'inbox' | 'unjour' = 'inbox'): number {
+    const id = db.ajouter(type, titre, note, statut);
     majRappelTri();
     return id;
   }
 
-  function dansLaBoite() {
+  /** Ajoute sans quitter l'écran, pour enchaîner plusieurs saisies */
+  function ranger(ou: 'pile' | 'idees') {
     if (!valide) return;
-    enregistrer();
+    enregistrer(ou === 'pile' ? 'inbox' : 'unjour');
     setTitre('');
     setNote('');
     setAvecNote(false);
-    setAjoutes((n) => n + 1);
+    setAjoutes((a) => ({ ...a, [ou]: a[ou] + 1 }));
   }
 
   function planifierMaintenant() {
@@ -64,7 +65,7 @@ export default function Capture({ aller }: { aller: Aller }) {
           multiline
           returnKeyType="done"
           submitBehavior="submit"
-          onSubmitEditing={dansLaBoite}
+          onSubmitEditing={() => ranger('pile')}
         />
 
         {avecNote ? (
@@ -80,12 +81,19 @@ export default function Capture({ aller }: { aller: Aller }) {
           <Bouton titre="+ Ajouter un détail" variante="discret" onPress={() => setAvecNote(true)} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
         )}
 
-        <Bouton titre="📥 Dans la boîte (planifier plus tard)" onPress={dansLaBoite} desactive={!valide} />
-        <Bouton titre="🗓️ Planifier tout de suite" variante="secondaire" onPress={planifierMaintenant} desactive={!valide} />
+        <Bouton titre="🗓️ Planifier tout de suite" onPress={planifierMaintenant} desactive={!valide} />
+        <Bouton titre="📥 Pile à planifier plus tard" variante="secondaire" onPress={() => ranger('pile')} desactive={!valide} />
+        <Bouton titre="💡 Boîte à idées" variante="secondaire" onPress={() => ranger('idees')} desactive={!valide} />
 
-        {ajoutes > 0 && (
+        {ajoutes.pile + ajoutes.idees > 0 && (
           <Text style={[S.doux, { textAlign: 'center', color: C.succes }]}>
-            {ajoutes === 1 ? '1 élément ajouté à la boîte ✓' : `${ajoutes} éléments ajoutés à la boîte ✓`} — tu peux en saisir un autre.
+            {[
+              ajoutes.pile > 0 && `${ajoutes.pile} dans la pile`,
+              ajoutes.idees > 0 && `${ajoutes.idees} dans la boîte à idées`,
+            ]
+              .filter(Boolean)
+              .join(', ')}{' '}
+            ✓ — tu peux en saisir un autre.
           </Text>
         )}
       </ScrollView>

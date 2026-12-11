@@ -1,4 +1,4 @@
-// Tri guidé : les éléments de la boîte, un par un
+// Tri guidé : les éléments de la pile, un par un
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 import * as cal from '../calendar';
@@ -28,7 +28,7 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
   const [occupe, setOccupe] = useState(false);
   const [traites, setTraites] = useState(0);
 
-  // Charge l'élément courant (en sautant ceux qui ne sont plus dans la boîte)
+  // Charge l'élément courant (en sautant ceux qui ne sont plus dans la pile)
   useEffect(() => {
     let i = index;
     while (i < ids.length) {
@@ -114,7 +114,7 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
             <Text style={S.sousTitre}>
               {traites === 0 ? 'Rien à trier.' : traites === 1 ? '1 élément trié.' : `${traites} éléments triés.`}
             </Text>
-            {reste > 0 && <Text style={S.doux}>{reste} élément(s) passé(s), toujours dans la boîte.</Text>}
+            {reste > 0 && <Text style={S.doux}>{reste} élément(s) passé(s), toujours dans la pile.</Text>}
           </View>
           <Bouton titre="Voir l'agenda" onPress={() => aller({ nom: 'agenda' })} />
         </View>
@@ -173,7 +173,7 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
         <View style={{ height: 1, backgroundColor: C.bordure, marginVertical: 4 }} />
 
         <View style={S.enveloppe}>
-          <Bouton titre="💤 Sans date" variante="secondaire" onPress={() => action('unjour')} />
+          <Bouton titre="💡 Boîte à idées" variante="secondaire" onPress={() => action('unjour')} />
           <Bouton titre="✔ Déjà fait" variante="secondaire" onPress={() => action('fait')} />
           <Bouton titre="⏭ Passer" variante="secondaire" onPress={() => setIndex((i) => i + 1)} />
           <Bouton titre="🗑 Supprimer" variante="danger" onPress={supprimer} />

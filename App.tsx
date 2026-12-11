@@ -1,4 +1,4 @@
-// Pense-bête : capture rapide → boîte de réception → tri guidé → Google Calendar
+// Pense-bête : capture rapide → pile à planifier → tri guidé → Google Calendar
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Linking, Text, View } from 'react-native';
@@ -27,7 +27,7 @@ export default function App() {
   const [ecran, setEcran] = useState<Ecran>({ nom: 'demarrage' });
   const quitteLe = useRef<number | null>(null);
 
-  /** Après les retards : on propose le tri s'il y a des éléments dans la boîte */
+  /** Après les retards : on propose le tri s'il y a des éléments dans la pile */
   const apresRetards = useCallback(() => {
     setEcran(db.compter('inbox') > 0 ? { nom: 'question' } : { nom: 'agenda' });
   }, []);

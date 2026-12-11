@@ -1,4 +1,4 @@
-// Stockage local (SQLite) : boîte de réception, éléments "un jour" et suivi des éléments envoyés dans Calendar
+// Stockage local (SQLite) : pile à planifier, boîte à idées et suivi des éléments envoyés dans Calendar
 import * as SQLite from 'expo-sqlite';
 import { Element, Statut, TypeAjout } from './types';
 
@@ -26,13 +26,13 @@ export function initDb() {
   `);
 }
 
-export function ajouter(type: TypeAjout, titre: string, note = ''): number {
+export function ajouter(type: TypeAjout, titre: string, note = '', statut: Statut = 'inbox'): number {
   const r = db.runSync(
     'INSERT INTO elements (type, titre, note, statut, creeLe) VALUES (?, ?, ?, ?, ?)',
     type,
     titre.trim(),
     note.trim(),
-    'inbox',
+    statut,
     new Date().toISOString()
   );
   return Number(r.lastInsertRowId);

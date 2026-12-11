@@ -4,13 +4,14 @@ Appli Android pour vider sa tête : on note vite, on planifie plus tard, tout fi
 
 ## Fonctionnement
 
-1. **Capture** : bouton « + », choix du type (Tâche, Rappel, Rendez-vous, Idée, Achat), une phrase, et c'est dans la boîte.
+1. **Capture** : bouton « + », choix du type (Tâche, Rappel, Rendez-vous, Idée, Achat), une phrase, puis :
+   **Planifier tout de suite**, **Pile à planifier plus tard** ou **Boîte à idées** (gardé sans date).
 2. **À l'ouverture** :
    - les tâches d'hier ou d'avant non faites → **Fait / Reporter / Abandonner** ;
-   - s'il y a des éléments dans la boîte → « On planifie maintenant ? » ;
+   - s'il y a des éléments dans la pile → « On planifie maintenant ? » ;
    - sinon → l'agenda des 14 prochains jours.
 3. **Tri guidé** : un élément à la fois, avec les boutons Aujourd'hui / Demain / Ce week-end / Sem. prochaine / Date…,
-   ou Sans date, Déjà fait, Passer, Supprimer. Si la phrase contient « demain », « jeudi », « le 14 », « 10h30 »…,
+   ou Boîte à idées, Déjà fait, Passer, Supprimer. Si la phrase contient « demain », « jeudi », « le 14 », « 10h30 »…,
    un bouton ✨ propose directement la bonne date.
 
 ## Où vont les éléments dans Google Calendar
@@ -36,7 +37,7 @@ vérifie qu'ils sont bien synchronisés. Au premier lancement, Pense-bête les p
 (onglet **Actions**, puis la page **Releases** → « Dernière version » → `pense-bete.apk`).
 
 Technique : Expo SDK 58 / React Native, `expo-calendar` (écrit dans l'agenda Android synchronisé avec Google),
-`expo-sqlite` (boîte de réception locale), `expo-notifications`.
+`expo-sqlite` (pile et boîte à idées en local), `expo-notifications`.
 
 ## Prochaines versions
 

@@ -35,7 +35,7 @@ export function heureRappelTri(): number | null {
   return Number(v);
 }
 
-/** À appeler après chaque changement de la boîte de réception */
+/** À appeler après chaque changement de la pile à planifier */
 export async function majRappelTri() {
   try {
     await Notifications.cancelScheduledNotificationAsync(ID_TRI);

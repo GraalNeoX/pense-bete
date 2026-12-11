@@ -1,4 +1,4 @@
-// Éléments gardés sans date
+// Boîte à idées : éléments gardés sans date
 import React, { useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import * as db from '../db';
@@ -31,9 +31,9 @@ export default function UnJour({ aller }: { aller: Aller }) {
 
   return (
     <View style={S.ecran}>
-      <EnTete titre="Un jour…" retour={() => aller({ nom: 'agenda' })} />
+      <EnTete titre="Boîte à idées" retour={() => aller({ nom: 'agenda' })} />
       <ScrollView contentContainerStyle={S.contenu}>
-        {liste.length === 0 && <Text style={S.doux}>Rien ici pour l'instant.</Text>}
+        {liste.length === 0 && <Text style={S.doux}>La boîte à idées est vide.</Text>}
         {liste.map((e) => (
           <View key={e.id} style={[S.carte, { borderLeftWidth: 5, borderLeftColor: TYPES[e.type].couleur }]}>
             <Text style={[S.texte, { fontWeight: '600' }]}>

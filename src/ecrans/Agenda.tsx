@@ -1,4 +1,4 @@
-// Écran principal : les 14 prochains jours + accès boîte, "un jour", ajout
+// Écran principal : les 14 prochains jours + accès pile à planifier, boîte à idées, ajout
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import * as cal from '../calendar';
@@ -56,12 +56,12 @@ export default function Agenda({ aller }: { aller: Aller }) {
       >
         {nbBoite > 0 && (
           <Bouton
-            titre={`📥 ${nbBoite} à planifier`}
+            titre={`📥 Pile à planifier (${nbBoite})`}
             onPress={() => aller({ nom: 'tri', ids: db.parStatut('inbox').map((e) => e.id) })}
           />
         )}
         <View style={S.ligne}>
-          <Bouton titre={`💤 Un jour (${nbUnJour})`} variante="secondaire" onPress={() => aller({ nom: 'unjour' })} style={{ flex: 1 }} />
+          <Bouton titre={`💡 Boîte à idées (${nbUnJour})`} variante="secondaire" onPress={() => aller({ nom: 'unjour' })} style={{ flex: 1 }} />
           <Bouton titre="📅 Google Agenda" variante="secondaire" onPress={() => cal.ouvrirGoogleAgenda()} style={{ flex: 1 }} />
         </View>
 

@@ -6,9 +6,9 @@ export type TypeAjout = 'tache' | 'rappel' | 'rdv' | 'idee' | 'achat';
 export type CleAgenda = 'tache' | 'rappel' | 'rdv';
 
 export type Statut =
-  | 'inbox' // dans la boîte de réception, pas encore trié
+  | 'inbox' // dans la pile à planifier plus tard
   | 'planifie' // envoyé dans Google Calendar
-  | 'unjour' // gardé sans date
+  | 'unjour' // dans la boîte à idées (gardé sans date)
   | 'fait'
   | 'abandonne';
 
