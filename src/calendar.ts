@@ -78,16 +78,12 @@ function bornes(p: Planif) {
 }
 
 /**
- * Alarme Google selon le type d'ajout.
- * - Rendez-vous : alerte Google 30 min avant
- * - Tâche à une heure précise : alerte Google à l'heure
- * - Rappels et tâches "journée entière" : pas d'alerte Google, c'est Pense-bête qui notifie
- *   (avec les boutons de report pour les rappels, voir notifications.ts)
+ * Aucune alerte Google sur les événements créés par Pense-bête :
+ * c'est Pense-bête seul qui notifie (voir notifications.ts), pour éviter les doublons
+ * entre Pense-bête, Google Agenda et l'Agenda Samsung.
  */
-function alarmes(el: Element, p: Planif): Calendar.Alarm[] {
-  if (!p.heure || el.type === 'rappel') return [];
-  if (el.type === 'rdv') return [{ relativeOffset: -30 }];
-  return [{ relativeOffset: 0 }];
+function alarmes(_el: Element, _p: Planif): Calendar.Alarm[] {
+  return [];
 }
 
 const FREQUENCES: Record<Repetition, Calendar.Frequency> = {

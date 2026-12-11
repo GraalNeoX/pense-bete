@@ -2,6 +2,9 @@
 // - rappel quotidien s'il reste des éléments dans la pile
 // - tâches "journée entière" : notification le matin à 9 h
 // - rappels : notification à l'heure, avec boutons « +1 h », « Demain », « Fait »
+// - tâches à une heure précise : notification à l'heure
+// - rendez-vous : notification 30 min avant
+// C'est la seule source de notifications pour les éléments de Pense-bête (aucune alerte Google).
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
@@ -102,15 +105,22 @@ function declencheur(quand: Date, el: Element): Notifications.SchedulableNotific
 
 /** Programme la notification Pense-bête d'un élément planifié (si son type en a une) */
 export async function programmerNotif(el: Element, p: cal.Planif) {
+  const estRappel = el.type === 'rappel';
   let quand: Date;
-  let estRappel = false;
-  if (el.type === 'rappel' && p.heure) {
-    quand = new Date(p.jour.getFullYear(), p.jour.getMonth(), p.jour.getDate(), p.heure.h, p.heure.m);
-    estRappel = true;
-  } else if (el.type === 'tache' && !p.heure) {
+  let texte: string;
+  if (!p.heure) {
+    // Journée entière : le matin
     quand = new Date(p.jour.getFullYear(), p.jour.getMonth(), p.jour.getDate(), HEURE_TACHES, 0);
+    texte = "Prévu aujourd'hui";
   } else {
-    return; // rendez-vous et tâches à heure fixe : alerte Google
+    const debut = new Date(p.jour.getFullYear(), p.jour.getMonth(), p.jour.getDate(), p.heure.h, p.heure.m);
+    if (el.type === 'rdv') {
+      quand = new Date(debut.getTime() - 30 * 60000);
+      texte = `Dans 30 min (${String(p.heure.h).padStart(2, '0')}:${String(p.heure.m).padStart(2, '0')})`;
+    } else {
+      quand = debut;
+      texte = estRappel ? el.note || 'Rappel' : 'C’est l’heure';
+    }
   }
   const trigger = declencheur(quand, el);
   if (!trigger) return;
@@ -119,7 +129,7 @@ export async function programmerNotif(el: Element, p: cal.Planif) {
       identifier: `el-${el.id}`,
       content: {
         title: `${infoType(el.type).emoji} ${el.titre}`,
-        body: estRappel ? (el.note || 'Rappel') : "Prévu aujourd'hui",
+        body: texte,
         data: { id: el.id },
         ...(estRappel ? { categoryIdentifier: CATEGORIE_RAPPEL } : {}),
       },
