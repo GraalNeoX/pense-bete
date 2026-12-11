@@ -16,6 +16,17 @@ const NOMS_PROBABLES: Record<CleAgenda, RegExp> = {
 };
 const HEURES: (number | null)[] = [8, 12, 18, 20, 21, null];
 
+/** Regroupe les agendas par compte (comptes Google d'abord) */
+function comptes(agendas: cal.InfoAgenda[]) {
+  const groupes: { compte: string; google: boolean; liste: cal.InfoAgenda[] }[] = [];
+  for (const a of agendas) {
+    let g = groupes.find((x) => x.compte === a.compte && x.google === a.google);
+    if (!g) groupes.push((g = { compte: a.compte, google: a.google, liste: [] }));
+    g.liste.push(a);
+  }
+  return groupes;
+}
+
 export default function Reglages({ premier, onTermine }: { premier?: boolean; onTermine: () => void }) {
   const [agendas, setAgendas] = useState<cal.InfoAgenda[] | null>(null);
   const [choix, setChoix] = useState<Record<CleAgenda, string | null>>({
@@ -28,12 +39,15 @@ export default function Reglages({ premier, onTermine }: { premier?: boolean; on
   const charger = useCallback(async () => {
     const liste = await cal.listerAgendas();
     setAgendas(liste);
-    // Pré-sélection : un agenda nommé "Tâches", "Rappels"… sinon l'agenda principal
+    // Pré-sélection parmi les agendas Google : un agenda nommé "Tâches", "Rappels"… sinon l'agenda principal
+    // (on évite les agendas locaux du téléphone, par ex. « Rappels » de Samsung, invisibles dans Google Agenda)
+    const google = liste.filter((a) => a.google);
+    const candidats = google.length ? google : liste;
     setChoix((c) => {
       const r = { ...c };
       for (const k of CLES) {
         if (r[k] && liste.some((a) => a.id === r[k])) continue;
-        r[k] = liste.find((a) => NOMS_PROBABLES[k].test(a.titre))?.id ?? liste.find((a) => a.principal)?.id ?? null;
+        r[k] = candidats.find((a) => NOMS_PROBABLES[k].test(a.titre))?.id ?? candidats.find((a) => a.principal)?.id ?? null;
       }
       return r;
     });
@@ -78,17 +92,22 @@ export default function Reglages({ premier, onTermine }: { premier?: boolean; on
           CLES.map((k) => (
             <View key={k} style={S.carte}>
               <Text style={S.sousTitre}>{LIBELLES_AGENDAS[k]}</Text>
-              <View style={S.enveloppe}>
-                {agendas.map((a) => (
-                  <Puce
-                    key={a.id}
-                    texte={a.titre === a.compte ? `${a.titre} (principal)` : a.titre}
-                    couleur={a.couleur}
-                    actif={choix[k] === a.id}
-                    onPress={() => setChoix((c) => ({ ...c, [k]: a.id }))}
-                  />
-                ))}
-              </View>
+              {comptes(agendas).map(({ compte, google, liste }) => (
+                <View key={compte} style={{ gap: 6 }}>
+                  <Text style={S.doux}>{google ? `Google · ${compte}` : `Sur le téléphone uniquement (${compte}) — invisible dans Google Agenda`}</Text>
+                  <View style={S.enveloppe}>
+                    {liste.map((a) => (
+                      <Puce
+                        key={a.id}
+                        texte={a.titre === a.compte ? 'Agenda principal' : a.titre}
+                        couleur={a.couleur}
+                        actif={choix[k] === a.id}
+                        onPress={() => setChoix((c) => ({ ...c, [k]: a.id }))}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ))}
             </View>
           ))}
 

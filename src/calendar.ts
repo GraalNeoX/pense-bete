@@ -13,6 +13,8 @@ export interface InfoAgenda {
   compte: string;
   couleur: string;
   principal: boolean;
+  /** Agenda d'un compte Google (synchronisé, visible dans Google Agenda) */
+  google: boolean;
 }
 
 export interface Planif {
@@ -49,8 +51,9 @@ export async function listerAgendas(): Promise<InfoAgenda[]> {
       compte: c.source?.name ?? '',
       couleur: c.color ?? '#999',
       principal: !!c.isPrimary,
+      google: c.source?.type === 'com.google',
     }))
-    .sort((a, b) => a.compte.localeCompare(b.compte) || Number(b.principal) - Number(a.principal) || a.titre.localeCompare(b.titre));
+    .sort((a, b) => Number(b.google) - Number(a.google) || a.compte.localeCompare(b.compte) || Number(b.principal) - Number(a.principal) || a.titre.localeCompare(b.titre));
 }
 
 export function agendaConfigure(cle: CleAgenda): string | null {
