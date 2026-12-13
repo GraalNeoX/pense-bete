@@ -19,6 +19,7 @@ const ID_TRI = 'rappel-tri';
 const CATEGORIE_RAPPEL = 'rappel';
 const TACHE_FOND = 'PENSEBETE_ACTIONS_NOTIF';
 const HEURE_TACHES = 9; // heure de la notification des tâches sans heure
+export const HEURE_SOIR = 19; // relance du soir (« Je la fais aujourd'hui »)
 
 // --- Tâche de fond : boutons de notification touchés alors que l'appli est fermée ---
 TaskManager.defineTask<Notifications.NotificationTaskPayload>(TACHE_FOND, async ({ data }) => {
@@ -141,13 +142,60 @@ export async function programmerNotif(el: Element, p: cal.Planif) {
 }
 
 export async function annulerNotif(id: number) {
-  for (const ident of [`el-${id}`, `el-${id}-report`, `tache-${id}`]) {
+  for (const ident of [`el-${id}`, `el-${id}-report`, `el-${id}-soir`, `tache-${id}`]) {
     try {
       await Notifications.cancelScheduledNotificationAsync(ident);
     } catch {
       /* ignoré */
     }
   }
+}
+
+/** Annule seulement les relances ponctuelles (soir / report), pas la notification habituelle d'une série */
+export async function annulerRelances(id: number) {
+  for (const ident of [`el-${id}-report`, `el-${id}-soir`]) {
+    try {
+      await Notifications.cancelScheduledNotificationAsync(ident);
+    } catch {
+      /* ignoré */
+    }
+  }
+}
+
+/** Retire de l'écran les notifications affichées pour cet élément */
+export async function retirerNotifsAffichees(id: number) {
+  try {
+    const affichees = await Notifications.getPresentedNotificationsAsync();
+    for (const n of affichees) {
+      if (Number((n.request.content.data as { id?: number })?.id) === id) {
+        await Notifications.dismissNotificationAsync(n.request.identifier);
+      }
+    }
+  } catch {
+    /* ignoré */
+  }
+}
+
+/** « Je la fais aujourd'hui » : la notification revient ce soir (ou dans 1 h s'il est déjà tard) */
+export async function relancerCeSoir(el: Element) {
+  const soir = new Date();
+  soir.setHours(HEURE_SOIR, 0, 0, 0);
+  const quand = soir.getTime() > Date.now() + 15 * 60000 ? soir : new Date(Date.now() + 60 * 60000);
+  await Notifications.scheduleNotificationAsync({
+    identifier: `el-${el.id}-soir`,
+    content: { title: `${infoType(el.type).emoji} ${el.titre}`, body: 'Alors, c’est fait ?', data: { id: el.id } },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: quand, channelId: CANAL },
+  });
+  return quand;
+}
+
+/** Tâche répétée reportée : seulement une notification ponctuelle (la série ne bouge pas) */
+export async function notifPonctuelle(el: Element, quand: Date) {
+  await Notifications.scheduleNotificationAsync({
+    identifier: `el-${el.id}-report`,
+    content: { title: `${infoType(el.type).emoji} ${el.titre}`, body: 'Tâche reportée', data: { id: el.id } },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: quand, channelId: CANAL },
+  });
 }
 
 // --- Boutons « +1 h », « Demain », « Fait » ---

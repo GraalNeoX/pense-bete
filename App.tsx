@@ -15,6 +15,7 @@ import Listes from './src/ecrans/Listes';
 import Question from './src/ecrans/Question';
 import Reglages from './src/ecrans/Reglages';
 import Retard from './src/ecrans/Retard';
+import TacheDuJour from './src/ecrans/TacheDuJour';
 import Tri from './src/ecrans/Tri';
 import UnJour from './src/ecrans/UnJour';
 import { Ecran } from './src/navigation';
@@ -60,8 +61,12 @@ function ecranDepuisPartage(): Ecran | null {
 /** Notification touchée (hors boutons) */
 function ecranDepuisNotif(rep: Notifications.NotificationResponse | null): Ecran | null {
   if (!rep || rep.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
-  const data = rep.notification.request.content.data as { lien?: string };
-  return data?.lien === 'tri' ? ecranTri() : null;
+  const data = rep.notification.request.content.data as { lien?: string; id?: number };
+  if (data?.lien === 'tri') return ecranTri();
+  // Notification d'une tâche → menu « Aujourd'hui / Effectuée / Repousser »
+  const el = data?.id ? db.lire(Number(data.id)) : null;
+  if (el && el.type === 'tache' && el.statut === 'planifie') return { nom: 'tacheDuJour', id: el.id };
+  return null;
 }
 
 export default function App() {
@@ -217,6 +222,9 @@ export default function App() {
       break;
     case 'listes':
       contenu = <Listes aller={setEcran} />;
+      break;
+    case 'tacheDuJour':
+      contenu = <TacheDuJour key={ecran.id} id={ecran.id} aller={setEcran} />;
       break;
     case 'liste':
       contenu = <Liste key={ecran.id} id={ecran.id} retour={ecran.retour} aller={setEcran} />;

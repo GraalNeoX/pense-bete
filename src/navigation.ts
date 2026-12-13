@@ -11,6 +11,7 @@ export type Ecran =
   | { nom: 'capture'; type?: TypeAjout; versIdees?: boolean; texte?: string }
   | { nom: 'unjour' }
   | { nom: 'listes' }
-  | { nom: 'liste'; id: number; retour?: Ecran };
+  | { nom: 'liste'; id: number; retour?: Ecran }
+  | { nom: 'tacheDuJour'; id: number };
 
 export type Aller = (e: Ecran) => void;
