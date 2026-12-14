@@ -53,6 +53,7 @@ export function choixRapides(): ChoixRapide[] {
   return [
     { libelle: "Aujourd'hui", jour: auj },
     { libelle: 'Demain', jour: plusJours(auj, 1) },
+    { libelle: 'Après-demain', jour: plusJours(auj, 2) },
     { libelle: 'Ce week-end', jour: weekend },
     { libelle: 'Sem. prochaine', jour: lundi },
   ];

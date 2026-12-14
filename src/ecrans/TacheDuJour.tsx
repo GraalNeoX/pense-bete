@@ -92,6 +92,7 @@ export default function TacheDuJour({ id, aller }: { id: number; aller: Aller })
             {repousser && (
               <View style={[S.carte, { gap: 8 }]}>
                 <Bouton titre="Demain" variante="secondaire" onPress={() => repousserA(plusJours(new Date(), 1))} desactive={occupe} />
+                <Bouton titre="Après-demain" variante="secondaire" onPress={() => repousserA(plusJours(new Date(), 2))} desactive={occupe} />
                 <Bouton
                   titre="📆 Choisir une date…"
                   variante="secondaire"

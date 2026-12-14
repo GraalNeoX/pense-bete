@@ -1,4 +1,5 @@
 // Boîte à idées : éléments gardés sans date
+import * as Clipboard from 'expo-clipboard';
 import React, { useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import * as db from '../db';
@@ -24,6 +25,14 @@ export default function UnJour({ aller }: { aller: Aller }) {
     ]);
   }
 
+  const [copie, setCopie] = useState<number | null>(null);
+
+  async function copier(id: number, titre: string, note: string) {
+    await Clipboard.setStringAsync(note ? `${titre}\n${note}` : titre);
+    setCopie(id);
+    setTimeout(() => setCopie((c) => (c === id ? null : c)), 2000);
+  }
+
   function ouvrirListe(id: number, titre: string) {
     const existante = db.listesDeElement(id)[0];
     aller({ nom: 'liste', id: existante?.id ?? db.creerListe(titre, id), retour: { nom: 'unjour' } });
@@ -45,8 +54,9 @@ export default function UnJour({ aller }: { aller: Aller }) {
               💡 {e.titre}
             </Text>
             {!!e.note && <Text style={S.doux}>{e.note}</Text>}
-            <View style={S.ligne}>
+            <View style={S.enveloppe}>
               <Bouton titre="🗓️ Planifier" variante="secondaire" onPress={() => planifier(e.id)} />
+              <Bouton titre={copie === e.id ? '✓ Copié' : '📋 Copier'} variante="secondaire" onPress={() => copier(e.id, e.titre, e.note)} />
               <Bouton
                 titre={db.listesDeElement(e.id).length ? '🛒 Liste ✓' : '🛒 + Liste'}
                 variante="secondaire"
