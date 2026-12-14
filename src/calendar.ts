@@ -29,6 +29,8 @@ export interface EvenementAffiche {
   debut: Date;
   journee: boolean;
   couleur: string;
+  /** Agenda Pense-bête d'origine (tâches / rappels / rendez-vous) */
+  cle: CleAgenda | null;
   evt: Calendar.ExpoCalendarEvent;
 }
 
@@ -203,11 +205,17 @@ export function planifActuelle(el: Element): Planif | null {
 }
 
 /** Événements à venir dans les 3 agendas de l'appli */
-export async function prochains(jours = 14): Promise<EvenementAffiche[]> {
-  const ids = Array.from(new Set((['tache', 'rappel', 'rdv'] as CleAgenda[]).map(agendaConfigure).filter((x): x is string => !!x)));
-  if (ids.length === 0) return [];
+/** Événements des 3 agendas de l'appli entre deux dates (début inclus, fin exclue) */
+export async function evenementsEntre(debut: Date, fin: Date): Promise<EvenementAffiche[]> {
+  const cles = ['tache', 'rappel', 'rdv'] as CleAgenda[];
+  const cleDe = new Map<string, CleAgenda>();
+  for (const k of cles) {
+    const id = agendaConfigure(k);
+    if (id && !cleDe.has(id)) cleDe.set(id, k);
+  }
+  if (cleDe.size === 0) return [];
   const couleurs = new Map<string, string>();
-  for (const id of ids) {
+  for (const id of cleDe.keys()) {
     try {
       const a = await Calendar.ExpoCalendar.get(id);
       couleurs.set(id, a.color ?? '#999');
@@ -215,20 +223,19 @@ export async function prochains(jours = 14): Promise<EvenementAffiche[]> {
       /* agenda supprimé */
     }
   }
-  const maintenant = new Date();
-  const debut = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
-  const fin = new Date(debut.getTime() + jours * 86400000);
+  if (couleurs.size === 0) return [];
   const evts = await Calendar.listEvents([...couleurs.keys()], debut, fin);
   return evts
     .map((e) => {
       const d = new Date(e.startDate);
       return {
-        id: e.instanceId ?? e.id,
+        id: `${e.instanceId ?? e.id}-${d.getTime()}`,
         titre: e.title,
         // Journée entière : la date est à minuit UTC, on la ramène au jour local
         debut: e.allDay ? new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : d,
         journee: e.allDay,
         couleur: couleurs.get(e.calendarId) ?? '#999',
+        cle: cleDe.get(e.calendarId) ?? null,
         evt: e,
       };
     })
