@@ -40,6 +40,7 @@ function ecranDepuisLien(url: string | null): Ecran | null {
   if (chemin.startsWith('capture')) {
     const type = /type=(\w+)/.exec(chemin)?.[1];
     if (type === 'idee') return { nom: 'capture', versIdees: true };
+    if (type === 'liste') return { nom: 'capture', mode: 'liste' };
     return { nom: 'capture', type: type && type in TYPES ? (type as TypeAjout) : 'tache' };
   }
   return null;
@@ -75,11 +76,13 @@ export default function App() {
   const lienInitialTraite = useRef(false);
   /** Heure du dernier écran imposé par un lien / partage, pour ne pas l'écraser au démarrage */
   const ecranImposeLe = useRef(0);
+  const dernierImpose = useRef<Ecran | null>(null);
   const partage = useIncomingShare();
 
   const imposer = useCallback((e: Ecran | null) => {
     if (!e) return false;
     ecranImposeLe.current = Date.now();
+    dernierImpose.current = e;
     setEcran(e);
     return true;
   }, []);
@@ -117,7 +120,11 @@ export default function App() {
       Notifications.clearLastNotificationResponse();
     }
     if (imposer(direct)) return;
-    if (Date.now() - ecranImposeLe.current < 3000) return; // un lien vient d'arriver pendant le démarrage
+    // Un lien (widget, partage, notification) est arrivé pendant le démarrage : on y retourne
+    if (Date.now() - ecranImposeLe.current < 5000 && dernierImpose.current) {
+      setEcran(dernierImpose.current);
+      return;
+    }
 
     if (db.enRetard(auj).length > 0) setEcran({ nom: 'retard' });
     else apresRetards();
@@ -154,6 +161,8 @@ export default function App() {
       if (etat === 'background') quitteLe.current = Date.now();
       if (etat === 'active' && quitteLe.current && Date.now() - quitteLe.current > ABSENCE_MAX_MS) {
         quitteLe.current = null;
+        // Retour via un bouton du widget / un partage : on ne refait pas le parcours d'ouverture
+        if (Date.now() - ecranImposeLe.current < 5000) return;
         demarrer();
       }
     });
@@ -209,10 +218,11 @@ export default function App() {
     case 'capture':
       contenu = (
         <Capture
-          key={`${ecran.type}-${ecran.versIdees}-${ecran.texte}-${ecranImposeLe.current}`}
+          key={`${ecran.type}-${ecran.versIdees}-${ecran.mode}-${ecran.texte}-${ecranImposeLe.current}`}
           aller={setEcran}
           typeInitial={ecran.type}
           versIdees={ecran.versIdees}
+          modeInitial={ecran.mode}
           texteInitial={ecran.texte}
         />
       );

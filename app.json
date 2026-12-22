@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pense-bête",
     "slug": "pense-bete",
-    "version": "1.1.1",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -18,7 +18,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.graalneox.pensebete",
-      "versionCode": 3
+      "versionCode": 4
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -54,7 +54,7 @@
             {
               "name": "AjoutRapide",
               "label": "Pense-bête",
-              "description": "Ajout rapide : tâche, rappel, rendez-vous, idée",
+              "description": "Ajout rapide : tâche, rappel, rendez-vous, idée, liste",
               "minWidth": "110dp",
               "minHeight": "40dp",
               "targetCellWidth": 2,

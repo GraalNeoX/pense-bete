@@ -1,44 +1,70 @@
-// Petits composants d'interface réutilisés
+// Composants d'interface communs (même style dans tous les écrans)
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
 import { choixRapides } from './dates';
 import { choisirDate } from './pickers';
-import { C, S } from './theme';
+import { C, OMBRE, S } from './theme';
 
-type Variante = 'primaire' | 'secondaire' | 'discret' | 'danger';
+type Variante = 'primaire' | 'secondaire' | 'discret' | 'danger' | 'succes';
+
+const FONDS: Record<Variante, string> = {
+  primaire: C.primaire,
+  secondaire: C.carte,
+  discret: 'transparent',
+  danger: C.dangerClair,
+  succes: C.succes,
+};
+const TEXTES: Record<Variante, string> = {
+  primaire: '#fff',
+  secondaire: C.primaire,
+  discret: C.doux,
+  danger: C.danger,
+  succes: '#fff',
+};
 
 export function Bouton({
   titre,
+  sousTitre,
   onPress,
   variante = 'primaire',
   style,
   desactive,
+  petit,
 }: {
   titre: string;
+  sousTitre?: string;
   onPress: () => void;
   variante?: Variante;
   style?: StyleProp<ViewStyle>;
   desactive?: boolean;
+  petit?: boolean;
 }) {
-  const fond = { primaire: C.primaire, secondaire: C.primaireClair, discret: 'transparent', danger: '#FDECEA' }[variante];
-  const couleur = { primaire: '#fff', secondaire: C.primaire, discret: C.doux, danger: C.danger }[variante];
   return (
     <Pressable
       onPress={onPress}
       disabled={desactive}
       style={({ pressed }) => [
         {
-          backgroundColor: fond,
-          paddingVertical: 12,
-          paddingHorizontal: 16,
-          borderRadius: 12,
+          backgroundColor: FONDS[variante],
+          minHeight: petit ? 40 : 50,
+          paddingVertical: petit ? 8 : 12,
+          paddingHorizontal: petit ? 14 : 18,
+          borderRadius: 14,
           alignItems: 'center',
-          opacity: desactive ? 0.4 : pressed ? 0.7 : 1,
+          justifyContent: 'center',
+          borderWidth: variante === 'secondaire' ? 1.5 : 0,
+          borderColor: C.primaireClair,
+          opacity: desactive ? 0.45 : pressed ? 0.75 : 1,
+          transform: [{ scale: pressed ? 0.98 : 1 }],
         },
+        variante === 'primaire' || variante === 'succes' ? OMBRE : null,
         style,
       ]}
     >
-      <Text style={{ color: couleur, fontSize: 15, fontWeight: '600', textAlign: 'center' }}>{titre}</Text>
+      <Text style={{ color: TEXTES[variante], fontSize: petit ? 14 : 15, fontWeight: '700', textAlign: 'center' }}>{titre}</Text>
+      {sousTitre && (
+        <Text style={{ color: TEXTES[variante], opacity: 0.8, fontSize: 12, textAlign: 'center', marginTop: 2 }}>{sousTitre}</Text>
+      )}
     </Pressable>
   );
 }
@@ -58,48 +84,104 @@ export function Puce({
     <Pressable
       onPress={onPress}
       style={({ pressed }) => ({
-        paddingVertical: 8,
-        paddingHorizontal: 12,
-        borderRadius: 20,
+        paddingVertical: 9,
+        paddingHorizontal: 14,
+        borderRadius: 999,
         borderWidth: 1.5,
         borderColor: actif ? couleur : C.bordure,
-        backgroundColor: actif ? couleur + '1A' : C.carte,
-        opacity: pressed ? 0.7 : 1,
+        backgroundColor: actif ? couleur : C.carte,
+        opacity: pressed ? 0.75 : 1,
       })}
     >
-      <Text style={{ color: actif ? couleur : C.texte, fontWeight: actif ? '700' : '500' }}>{texte}</Text>
+      <Text style={{ color: actif ? '#fff' : C.texte, fontWeight: actif ? '700' : '500', fontSize: 14 }}>{texte}</Text>
     </Pressable>
   );
 }
 
-export function EnTete({ titre, retour, droite }: { titre: string; retour?: () => void; droite?: React.ReactNode }) {
+export function EnTete({
+  titre,
+  sousTitre,
+  retour,
+  droite,
+}: {
+  titre: string;
+  sousTitre?: string;
+  retour?: () => void;
+  droite?: React.ReactNode;
+}) {
   return (
-    <View style={[S.ligne, { paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'space-between' }]}>
-      <View style={[S.ligne, { flex: 1 }]}>
-        {retour && (
-          <Pressable onPress={retour} hitSlop={12} style={{ paddingRight: 8 }}>
-            <Text style={{ fontSize: 24, color: C.texte }}>←</Text>
-          </Pressable>
-        )}
-        <Text style={S.titre} numberOfLines={1}>
+    <View style={[S.ligne, { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 12 }]}>
+      {retour && (
+        <Pressable
+          onPress={retour}
+          hitSlop={10}
+          style={({ pressed }) => [
+            { width: 40, height: 40, borderRadius: 20, backgroundColor: C.carte, alignItems: 'center', justifyContent: 'center' },
+            OMBRE,
+            { opacity: pressed ? 0.7 : 1 },
+          ]}
+        >
+          <Text style={{ fontSize: 20, color: C.texte, marginTop: -2 }}>←</Text>
+        </Pressable>
+      )}
+      <View style={{ flex: 1 }}>
+        <Text style={[S.titre, { fontSize: 24 }]} numberOfLines={1}>
           {titre}
         </Text>
+        {sousTitre && <Text style={S.doux}>{sousTitre}</Text>}
       </View>
       {droite}
     </View>
   );
 }
 
-/** Boutons "Aujourd'hui / Demain / Ce week-end / Sem. prochaine / Date…" */
+/** Petit titre de section en majuscules */
+export function Section({ titre, droite, children }: { titre: string; droite?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={[S.ligne, { justifyContent: 'space-between' }]}>
+        <Text style={S.section}>{titre}</Text>
+        {droite}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** Barre de progression (0 → 1) */
+export function Progression({ valeur, couleur = C.primaire }: { valeur: number; couleur?: string }) {
+  const v = Math.max(0, Math.min(1, valeur));
+  return (
+    <View style={{ height: 6, borderRadius: 3, backgroundColor: C.bordure, overflow: 'hidden' }}>
+      <View style={{ width: `${v * 100}%`, height: '100%', borderRadius: 3, backgroundColor: couleur }} />
+    </View>
+  );
+}
+
+/** Message quand une liste est vide */
+export function Vide({ emoji, titre, texte }: { emoji: string; titre: string; texte?: string }) {
+  return (
+    <View style={[S.carte, { alignItems: 'center', paddingVertical: 28, gap: 6 }]}>
+      <Text style={{ fontSize: 44 }}>{emoji}</Text>
+      <Text style={[S.sousTitre, { textAlign: 'center' }]}>{titre}</Text>
+      {texte && <Text style={[S.doux, { textAlign: 'center' }]}>{texte}</Text>}
+    </View>
+  );
+}
+
+/** Choix du jour : Aujourd'hui / Demain / Après-demain / Ce week-end / Sem. prochaine / Date… */
 export function ChoixJour({ onJour }: { onJour: (d: Date) => void }) {
+  const choix = choixRapides();
   return (
     <View style={S.enveloppe}>
-      {choixRapides().map((c) => (
-        <Bouton key={c.libelle} titre={c.libelle} variante="secondaire" onPress={() => onJour(c.jour)} />
+      {choix.map((c) => (
+        <Bouton key={c.libelle} titre={c.libelle} variante="secondaire" petit onPress={() => onJour(c.jour)} style={{ flexGrow: 1 }} />
       ))}
       <Bouton
-        titre="📆 Date…"
+        titre="📆 Autre date…"
         variante="secondaire"
+        petit
+        style={{ flexGrow: 1 }}
         onPress={async () => {
           const d = await choisirDate();
           if (d) onJour(d);
@@ -111,7 +193,8 @@ export function ChoixJour({ onJour }: { onJour: (d: Date) => void }) {
 
 export function Chargement() {
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+      <Text style={{ fontSize: 48 }}>📝</Text>
       <ActivityIndicator size="large" color={C.primaire} />
     </View>
   );

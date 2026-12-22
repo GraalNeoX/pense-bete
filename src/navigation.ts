@@ -1,5 +1,7 @@
 import { TypeAjout } from './types';
 
+export type ModeCapture = TypeAjout | 'idee' | 'liste';
+
 export type Ecran =
   | { nom: 'demarrage' }
   | { nom: 'permission' }
@@ -8,7 +10,7 @@ export type Ecran =
   | { nom: 'question' }
   | { nom: 'tri'; ids: number[] }
   | { nom: 'agenda' }
-  | { nom: 'capture'; type?: TypeAjout; versIdees?: boolean; texte?: string }
+  | { nom: 'capture'; type?: TypeAjout; versIdees?: boolean; mode?: ModeCapture; texte?: string }
   | { nom: 'unjour' }
   | { nom: 'listes' }
   | { nom: 'liste'; id: number; retour?: Ecran }

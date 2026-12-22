@@ -68,34 +68,40 @@ export default function TacheDuJour({ id, aller }: { id: number; aller: Aller })
     <View style={S.ecran}>
       <EnTete titre="Ta tâche du jour" retour={() => aller({ nom: 'agenda' })} />
       <ScrollView contentContainerStyle={S.contenu}>
-        <View style={[S.carte, { borderLeftWidth: 5, borderLeftColor: infoType(el.type).couleur }]}>
-          <Text style={[S.texte, { fontSize: 19, fontWeight: '600' }]}>
+        <View style={[S.carte, { borderLeftWidth: 5, borderLeftColor: infoType(el.type).couleur, gap: 6 }]}>
+          <Text style={{ fontSize: 20, fontWeight: '800', color: C.texte }}>
             {infoType(el.type).emoji} {el.titre}
           </Text>
-          {!!el.note && <Text style={S.doux}>{el.note}</Text>}
-          {el.jour && <Text style={S.doux}>Prévue : {formatJour(depuisCle(el.jour))}{el.heure ? ` à ${el.heure}` : ''}</Text>}
+          {!!el.note && <Text style={[S.texte, { color: C.doux }]}>{el.note}</Text>}
+          {el.jour && (
+            <Text style={{ fontSize: 13, color: C.doux }}>
+              📅 {formatJour(depuisCle(el.jour))}
+              {el.heure ? ` à ${el.heure}` : ''}
+            </Text>
+          )}
         </View>
 
         {message ? (
           <>
-            <View style={[S.carte, { alignItems: 'center' }]}>
-              <Text style={[S.sousTitre, { textAlign: 'center' }]}>{message}</Text>
+            <View style={[S.carte, { alignItems: 'center', paddingVertical: 24, backgroundColor: C.succesClair }]}>
+              <Text style={[S.sousTitre, { textAlign: 'center', color: C.succes }]}>{message}</Text>
             </View>
             <Bouton titre="Voir l'agenda" onPress={() => aller({ nom: 'agenda' })} />
           </>
         ) : (
-          <>
-            <Bouton titre="💪 Je l'effectuerai aujourd'hui" onPress={aujourdhui} desactive={occupe} />
-            <Text style={[S.doux, { textAlign: 'center', marginTop: -4 }]}>La notification reviendra ce soir</Text>
-            <Bouton titre="✔ Tâche effectuée" variante="secondaire" onPress={effectuee} desactive={occupe} />
+          <View style={{ gap: 10 }}>
+            <Bouton titre="💪 Je l'effectuerai aujourd'hui" sousTitre="la notification reviendra ce soir" onPress={aujourdhui} desactive={occupe} />
+            <Bouton titre="✔ Tâche effectuée" variante="succes" onPress={effectuee} desactive={occupe} />
             <Bouton titre="↪ Repousser à plus tard" variante="secondaire" onPress={() => setRepousser((v) => !v)} desactive={occupe} />
             {repousser && (
-              <View style={[S.carte, { gap: 8 }]}>
-                <Bouton titre="Demain" variante="secondaire" onPress={() => repousserA(plusJours(new Date(), 1))} desactive={occupe} />
-                <Bouton titre="Après-demain" variante="secondaire" onPress={() => repousserA(plusJours(new Date(), 2))} desactive={occupe} />
+              <View style={[S.ligne, { gap: 6 }]}>
+                <Bouton titre="Demain" variante="secondaire" petit onPress={() => repousserA(plusJours(new Date(), 1))} desactive={occupe} style={{ flex: 1 }} />
+                <Bouton titre="Après-demain" variante="secondaire" petit onPress={() => repousserA(plusJours(new Date(), 2))} desactive={occupe} style={{ flex: 1.3 }} />
                 <Bouton
-                  titre="📆 Choisir une date…"
+                  titre="📆 Date…"
                   variante="secondaire"
+                  petit
+                  style={{ flex: 1 }}
                   onPress={async () => {
                     const d = await choisirDate(plusJours(new Date(), 1));
                     if (d) repousserA(d);
@@ -104,9 +110,8 @@ export default function TacheDuJour({ id, aller }: { id: number; aller: Aller })
                 />
               </View>
             )}
-          </>
+          </View>
         )}
-        {occupe && <Text style={[S.doux, { textAlign: 'center', color: C.doux }]}>…</Text>}
       </ScrollView>
     </View>
   );

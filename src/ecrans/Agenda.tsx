@@ -6,7 +6,7 @@ import * as db from '../db';
 import { fondEnCours, quandFondTermine } from '../fond';
 import { cleJour, debutJour, plusJours } from '../dates';
 import { Aller } from '../navigation';
-import { C, S } from '../theme';
+import { C, OMBRE, S } from '../theme';
 import { CleAgenda } from '../types';
 
 const NB_JOURS = 8; // hier + aujourd'hui + 6 jours
@@ -242,10 +242,9 @@ export default function Agenda({ aller }: { aller: Aller }) {
                           flexDirection: 'row',
                           alignItems: 'center',
                           backgroundColor: C.carte,
-                          borderRadius: 14,
+                          borderRadius: 16,
                           overflow: 'hidden',
-                          borderWidth: 1,
-                          borderColor: C.bordure,
+                          ...OMBRE,
                           opacity: pressed ? 0.7 : 1,
                         })}
                       >
@@ -328,8 +327,7 @@ function Tuile({
         paddingVertical: 12,
         paddingHorizontal: 10,
         backgroundColor: accent ? C.primaire : C.carte,
-        borderWidth: accent ? 0 : 1,
-        borderColor: C.bordure,
+        ...OMBRE,
         opacity: pressed ? 0.75 : 1,
       })}
     >

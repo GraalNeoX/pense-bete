@@ -1,4 +1,4 @@
-// Widget d'écran d'accueil : 4 boutons d'ajout rapide + accès à la pile à planifier.
+// Widget d'écran d'accueil : 5 boutons d'ajout rapide (tâche, rappel, RDV, idée, liste) + accès à la pile à planifier.
 // S'adapte à sa taille : compact en 2 × 1, avec textes quand on l'agrandit.
 import React from 'react';
 import {
@@ -17,6 +17,7 @@ const BOUTONS = [
   { emoji: '⏰', libelle: 'Rappel', lien: 'pensebete://capture?type=rappel' },
   { emoji: '📅', libelle: 'RDV', lien: 'pensebete://capture?type=rdv' },
   { emoji: '💡', libelle: 'Idée', lien: 'pensebete://capture?type=idee' },
+  { emoji: '🛒', libelle: 'Liste', lien: 'pensebete://capture?type=liste' },
 ] as const;
 
 /** Version compacte (2 × 1) : une seule ligne d'icônes + la pile */
@@ -31,12 +32,12 @@ export function WidgetCompact({ nbPile }: { nbPile: number }) {
         backgroundColor: '#FFFFFF',
         borderRadius: 16,
         padding: 4,
-        flexGap: 4,
+        flexGap: 3,
       }}
     >
       {BOUTONS.map((b) => (
         <FlexWidget key={b.libelle} clickAction="OPEN_URI" clickActionData={{ uri: b.lien }} style={{ ...case_, backgroundColor: '#E8EAF6' }}>
-          <TextWidget text={b.emoji} style={{ fontSize: 18 }} />
+          <TextWidget text={b.emoji} style={{ fontSize: 16 }} />
         </FlexWidget>
       ))}
       <FlexWidget
@@ -80,8 +81,8 @@ export function WidgetAjout({ nbPile }: { nbPile: number }) {
               justifyContent: 'center',
             }}
           >
-            <TextWidget text={b.emoji} style={{ fontSize: 22 }} />
-            <TextWidget text={b.libelle} style={{ fontSize: 13, color: '#3949AB', fontWeight: '600' }} />
+            <TextWidget text={b.emoji} style={{ fontSize: 20 }} />
+            <TextWidget text={b.libelle} style={{ fontSize: 12, color: '#3949AB', fontWeight: '600' }} />
           </FlexWidget>
         ))}
       </FlexWidget>

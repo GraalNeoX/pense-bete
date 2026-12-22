@@ -5,7 +5,7 @@ import * as cal from '../calendar';
 import * as db from '../db';
 import { heureRappelTri, majRappelTri } from '../notifications';
 import { C, S } from '../theme';
-import { CleAgenda, LIBELLES_AGENDAS } from '../types';
+import { CleAgenda, LIBELLES_AGENDAS, TYPES } from '../types';
 import { Bouton, EnTete, Puce } from '../ui';
 
 const CLES: CleAgenda[] = ['tache', 'rappel', 'rdv'];
@@ -71,8 +71,8 @@ export default function Reglages({ premier, onTermine }: { premier?: boolean; on
       <EnTete titre={premier ? 'Bienvenue 👋' : 'Réglages'} retour={premier ? undefined : onTermine} />
       <ScrollView contentContainerStyle={S.contenu}>
         {premier && (
-          <View style={S.carte}>
-            <Text style={S.texte}>
+          <View style={[S.carte, { backgroundColor: C.jauneClair }]}>
+            <Text style={[S.texte, { fontWeight: '700' }]}>
               Choisis dans quel agenda Google chaque type d'ajout doit aller.
             </Text>
             <Text style={S.doux}>
@@ -88,10 +88,13 @@ export default function Reglages({ premier, onTermine }: { premier?: boolean; on
           <Text style={{ color: C.danger }}>Aucun agenda modifiable trouvé sur ce téléphone.</Text>
         )}
 
+        {agendas && <Text style={S.section}>Agendas Google</Text>}
         {agendas &&
           CLES.map((k) => (
-            <View key={k} style={S.carte}>
-              <Text style={S.sousTitre}>{LIBELLES_AGENDAS[k]}</Text>
+            <View key={k} style={[S.carte, { borderLeftWidth: 5, borderLeftColor: TYPES[k].couleur }]}>
+              <Text style={S.sousTitre}>
+                {TYPES[k].emoji} {LIBELLES_AGENDAS[k]}
+              </Text>
               {comptes(agendas).map(({ compte, google, liste }) => (
                 <View key={compte} style={{ gap: 6 }}>
                   <Text style={S.doux}>{google ? `Google · ${compte}` : `Sur le téléphone uniquement (${compte}) — invisible dans Google Agenda`}</Text>
@@ -113,8 +116,10 @@ export default function Reglages({ premier, onTermine }: { premier?: boolean; on
 
         <Bouton titre="🔄 Actualiser la liste des agendas" variante="discret" onPress={charger} />
 
+        <Text style={S.section}>Notifications</Text>
         <View style={S.carte}>
-          <Text style={S.sousTitre}>Rappel quotidien s'il reste des choses à planifier</Text>
+          <Text style={S.sousTitre}>📥 Rappel quotidien de la pile</Text>
+          <Text style={[S.doux, { marginTop: -6 }]}>S'il reste des pense-bêtes à planifier</Text>
           <View style={S.enveloppe}>
             {HEURES.map((h) => (
               <Puce key={String(h)} texte={h === null ? 'Jamais' : `${h} h`} actif={heure === h} onPress={() => setHeure(h)} />

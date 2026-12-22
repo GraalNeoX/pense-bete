@@ -1,6 +1,6 @@
 // Tri guidé : les éléments de la pile, un par un
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as cal from '../calendar';
 import * as db from '../db';
 import { analyserTexte, formatJourHeure, Heure, texteHeure } from '../dates';
@@ -9,7 +9,7 @@ import { majRappelTri } from '../notifications';
 import { choisirHeure } from '../pickers';
 import { C, S } from '../theme';
 import { Element, infoType, LIBELLES_REPETITION, ORDRE_TYPES, Repetition, TYPES, TypeAjout } from '../types';
-import { Bouton, ChoixJour, EnTete, Puce } from '../ui';
+import { Bouton, ChoixJour, EnTete, Progression, Puce, Section } from '../ui';
 
 const DUREES = [
   { libelle: '30 min', min: 30 },
@@ -133,17 +133,19 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
     const reste = db.compter('inbox');
     return (
       <View style={S.ecran}>
-        <EnTete titre="Tri terminé" />
-        <View style={S.contenu}>
-          <View style={[S.carte, { alignItems: 'center' }]}>
-            <Text style={{ fontSize: 48 }}>👍</Text>
-            <Text style={S.sousTitre}>
-              {traites === 0 ? 'Rien à trier.' : traites === 1 ? '1 élément trié.' : `${traites} éléments triés.`}
+        <ScrollView contentContainerStyle={[S.contenu, { flexGrow: 1, justifyContent: 'center', gap: 18 }]}>
+          <View style={{ alignItems: 'center', gap: 10 }}>
+            <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: C.succesClair, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ fontSize: 48 }}>👍</Text>
+            </View>
+            <Text style={[S.titre, { textAlign: 'center' }]}>Tri terminé</Text>
+            <Text style={[S.doux, { textAlign: 'center', fontSize: 15 }]}>
+              {traites === 0 ? 'Rien à trier.' : traites === 1 ? '1 pense-bête trié.' : `${traites} pense-bêtes triés.`}
+              {reste > 0 ? `\n${reste} passé(s), toujours dans la pile.` : ''}
             </Text>
-            {reste > 0 && <Text style={S.doux}>{reste} élément(s) passé(s), toujours dans la pile.</Text>}
           </View>
           <Bouton titre="Voir l'agenda" onPress={() => aller({ nom: 'agenda' })} />
-        </View>
+        </ScrollView>
       </View>
     );
   }
@@ -157,74 +159,98 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
     <View style={S.ecran}>
       <EnTete
         titre="À planifier"
+        sousTitre={ids.length > 1 ? `${index + 1} sur ${ids.length}` : undefined}
         retour={() => aller({ nom: 'agenda' })}
-        droite={ids.length > 1 ? <Text style={S.doux}>{`${index + 1} / ${ids.length}`}</Text> : undefined}
       />
+      {ids.length > 1 && (
+        <View style={{ paddingHorizontal: 16, marginBottom: 4 }}>
+          <Progression valeur={index / ids.length} />
+        </View>
+      )}
       <ScrollView contentContainerStyle={S.contenu} keyboardShouldPersistTaps="handled">
+        {/* L'élément */}
         <View style={[S.carte, { borderLeftWidth: 5, borderLeftColor: info.couleur }]}>
-          <TextInput style={[S.texte, { fontSize: 19, fontWeight: '600', padding: 0 }]} value={titre} onChangeText={setTitre} multiline />
-          {!!el.note && <Text style={S.doux}>{el.note}</Text>}
+          <TextInput style={{ fontSize: 20, fontWeight: '700', color: C.texte, padding: 0 }} value={titre} onChangeText={setTitre} multiline />
+          {!!el.note && <Text style={[S.texte, { color: C.doux }]}>{el.note}</Text>}
           <View style={S.enveloppe}>
             {ORDRE_TYPES.map((t) => (
               <Puce key={t} texte={`${TYPES[t].emoji} ${TYPES[t].libelle}`} actif={type === t} couleur={TYPES[t].couleur} onPress={() => setType(t)} />
             ))}
-            <Puce texte={nbListes ? '🛒 Liste ✓' : '🛒 + Liste'} onPress={ouvrirListe} />
+            <Puce texte={nbListes ? '🛒 Liste ✓' : '🛒 + Liste'} couleur="#00838F" actif={nbListes > 0} onPress={ouvrirListe} />
           </View>
         </View>
 
         {suggestion?.jour && (
-          <Bouton
-            titre={`✨ ${formatJourHeure(suggestion.jour, suggestion.heure)}`}
+          <Pressable
             onPress={() => planifierLe(suggestion.jour!, suggestion.heure)}
-            desactive={occupe}
-          />
+            disabled={occupe}
+            style={({ pressed }) => [S.ligne, { backgroundColor: C.jauneClair, borderRadius: 14, padding: 14, opacity: pressed ? 0.75 : 1 }]}
+          >
+            <Text style={{ fontSize: 20 }}>✨</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 12, color: C.doux }}>Date repérée dans le texte</Text>
+              <Text style={{ fontSize: 16, fontWeight: '700', color: C.texte }}>{formatJourHeure(suggestion.jour, suggestion.heure)}</Text>
+            </View>
+            <Text style={{ fontWeight: '700', color: C.primaire }}>Valider ›</Text>
+          </Pressable>
         )}
 
-        <Text style={S.sousTitre}>Quand ?</Text>
+        {/* Réglages de planification */}
+        <View style={[S.carte, { gap: 16 }]}>
+          {!info.heureObligatoire && (
+            <Section titre="Horaire">
+              <View style={S.enveloppe}>
+                <Puce texte="Toute la journée" actif={!avecHeure} onPress={() => setAvecHeure(false)} />
+                <Puce texte="À une heure précise" actif={avecHeure} onPress={() => setAvecHeure(true)} />
+              </View>
+            </Section>
+          )}
 
-        {!info.heureObligatoire && (
-          <View style={S.ligne}>
-            <Puce texte="Toute la journée" actif={!avecHeure} onPress={() => setAvecHeure(false)} />
-            <Puce texte="À une heure précise" actif={avecHeure} onPress={() => setAvecHeure(true)} />
-          </View>
-        )}
+          {besoinHeure && (
+            <Section titre="Heure">
+              <View style={S.enveloppe}>
+                {HEURES_RAPIDES.map((r) => (
+                  <Puce key={r.libelle} texte={r.libelle} actif={memeHeure(r.heure, heure)} onPress={() => setHeure(r.heure)} />
+                ))}
+                <Puce texte={heurePerso ? `⏱ ${texteHeure(heure!)}` : '⏱ Autre…'} actif={!!heurePerso} onPress={autreHeure} />
+              </View>
+            </Section>
+          )}
 
-        {besoinHeure && (
-          <View style={S.enveloppe}>
-            {HEURES_RAPIDES.map((r) => (
-              <Puce key={r.libelle} texte={r.libelle} actif={memeHeure(r.heure, heure)} onPress={() => setHeure(r.heure)} />
-            ))}
-            <Puce texte={heurePerso ? `⏱ ${texteHeure(heure!)}` : '⏱ Autre…'} actif={!!heurePerso} onPress={autreHeure} />
-          </View>
-        )}
+          {type === 'rdv' && (
+            <Section titre="Durée">
+              <View style={S.enveloppe}>
+                {DUREES.map((d) => (
+                  <Puce key={d.min} texte={d.libelle} actif={duree === d.min} onPress={() => setDuree(d.min)} />
+                ))}
+              </View>
+            </Section>
+          )}
 
-        {type === 'rdv' && (
-          <View style={S.enveloppe}>
-            <Text style={[S.doux, { alignSelf: 'center' }]}>Durée :</Text>
-            {DUREES.map((d) => (
-              <Puce key={d.min} texte={d.libelle} actif={duree === d.min} onPress={() => setDuree(d.min)} />
-            ))}
-          </View>
-        )}
-
-        <View style={S.enveloppe}>
-          <Text style={[S.doux, { alignSelf: 'center' }]}>Répéter :</Text>
-          <Puce texte="Non" actif={repetition === null} onPress={() => setRepetition(null)} />
-          {(Object.keys(LIBELLES_REPETITION) as Repetition[]).map((r) => (
-            <Puce key={r} texte={LIBELLES_REPETITION[r]} actif={repetition === r} onPress={() => setRepetition(r)} />
-          ))}
+          <Section titre="Répéter">
+            <View style={S.enveloppe}>
+              <Puce texte="Non" actif={repetition === null} onPress={() => setRepetition(null)} />
+              {(Object.keys(LIBELLES_REPETITION) as Repetition[]).map((r) => (
+                <Puce key={r} texte={LIBELLES_REPETITION[r]} actif={repetition === r} onPress={() => setRepetition(r)} />
+              ))}
+            </View>
+          </Section>
         </View>
 
-        <ChoixJour onJour={(d) => planifierLe(d)} />
+        {/* Choix du jour = planification */}
+        <Section titre="Quel jour ?">
+          <ChoixJour onJour={(d) => planifierLe(d)} />
+        </Section>
 
-        <View style={{ height: 1, backgroundColor: C.bordure, marginVertical: 4 }} />
-
-        <View style={S.enveloppe}>
-          <Bouton titre="💡 Boîte à idées" variante="secondaire" onPress={() => action('unjour')} />
-          <Bouton titre="✔ Déjà fait" variante="secondaire" onPress={() => action('fait')} />
-          <Bouton titre="⏭ Passer" variante="secondaire" onPress={() => setIndex((i) => i + 1)} />
-          <Bouton titre="🗑 Supprimer" variante="danger" onPress={supprimer} />
-        </View>
+        {/* Autres choix */}
+        <Section titre="Ou bien">
+          <View style={[S.ligne, { gap: 6 }]}>
+            <Bouton titre="💡 Idées" variante="secondaire" petit onPress={() => action('unjour')} style={{ flex: 1 }} />
+            <Bouton titre="✔ Fait" variante="secondaire" petit onPress={() => action('fait')} style={{ flex: 1 }} />
+            <Bouton titre="⏭ Passer" variante="secondaire" petit onPress={() => setIndex((i) => i + 1)} style={{ flex: 1 }} />
+            <Bouton titre="🗑" variante="danger" petit onPress={supprimer} style={{ flex: 0.6 }} />
+          </View>
+        </Section>
       </ScrollView>
     </View>
   );

@@ -7,7 +7,9 @@ import { depuisCle, formatJour } from '../dates';
 import { Aller, Ecran } from '../navigation';
 import { C, S } from '../theme';
 import { infoType } from '../types';
-import { Bouton, EnTete } from '../ui';
+import { Bouton, EnTete, Progression, Section } from '../ui';
+
+const TURQUOISE = '#00838F';
 
 export default function Liste({ id, retour, aller }: { id: number; retour?: Ecran; aller: Aller }) {
   const liste = db.lireListe(id);
@@ -70,87 +72,129 @@ export default function Liste({ id, retour, aller }: { id: number; retour?: Ecra
   }
 
   const element = elementId ? db.lire(elementId) : null;
+  const coches = articles.filter((a) => a.coche).length;
 
   return (
     <View style={S.ecran}>
-      <EnTete titre="🛒 Liste" retour={sortir} />
+      <EnTete
+        titre="Liste"
+        sousTitre={articles.length ? `${coches}/${articles.length} cochés` : undefined}
+        retour={sortir}
+        droite={
+          <Pressable onPress={supprimerListe} hitSlop={10} style={{ padding: 6 }}>
+            <Text style={{ fontSize: 20 }}>🗑</Text>
+          </Pressable>
+        }
+      />
       <ScrollView contentContainerStyle={S.contenu} keyboardShouldPersistTaps="handled">
-        <TextInput
-          style={[S.champ, { fontSize: 19, fontWeight: '600' }]}
-          value={nom}
-          onChangeText={setNom}
-          onEndEditing={() => db.modifierListe(id, { nom })}
-          placeholder="Nom de la liste"
-          placeholderTextColor={C.doux}
-        />
-
-        {/* Rattachement */}
-        <View style={S.carte}>
-          <Text style={S.doux}>Rattachée à</Text>
-          <Text style={S.texte}>
-            {element ? `${infoType(element.type).emoji} ${element.titre}` : 'Rien (liste indépendante)'}
-          </Text>
-          <Bouton titre={choixRattachement ? 'Fermer' : 'Changer'} variante="secondaire" onPress={() => setChoixRattachement((v) => !v)} />
-          {choixRattachement && (
-            <View style={{ gap: 6 }}>
-              <Bouton titre="Aucun (liste indépendante)" variante="discret" onPress={() => rattacher(null)} />
-              {db.elementsRattachables().map((e) => (
-                <Pressable key={e.id} onPress={() => rattacher(e.id)} style={{ paddingVertical: 8 }}>
-                  <Text style={S.texte} numberOfLines={1}>
-                    {e.statut === 'unjour' ? '💡' : infoType(e.type).emoji} {e.titre}
-                    <Text style={S.doux}>
-                      {e.statut === 'planifie' && e.jour ? `  · ${formatJour(depuisCle(e.jour))}` : e.statut === 'inbox' ? '  · pile' : ''}
-                    </Text>
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
+        {/* Nom + progression */}
+        <View style={[S.carte, { borderLeftWidth: 5, borderLeftColor: TURQUOISE, gap: 10 }]}>
+          <TextInput
+            style={{ fontSize: 20, fontWeight: '800', color: C.texte, padding: 0 }}
+            value={nom}
+            onChangeText={setNom}
+            onEndEditing={() => db.modifierListe(id, { nom })}
+            placeholder="Nom de la liste"
+            placeholderTextColor={C.pale}
+          />
+          <Progression valeur={articles.length ? coches / articles.length : 0} couleur={TURQUOISE} />
         </View>
 
         {/* Ajout d'un article */}
-        <View style={S.ligne}>
+        <View style={[S.carte, { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingLeft: 14, paddingRight: 8 }]}>
           <TextInput
             ref={champ}
-            style={[S.champ, { flex: 1 }]}
+            style={{ flex: 1, fontSize: 16, color: C.texte, paddingVertical: 8 }}
             placeholder="Ajouter un article"
-            placeholderTextColor={C.doux}
+            placeholderTextColor={C.pale}
             value={nouveau}
             onChangeText={setNouveau}
             returnKeyType="done"
             submitBehavior="submit"
             onSubmitEditing={ajouter}
           />
-          <Bouton titre="+" onPress={ajouter} />
+          <Bouton titre="+" petit onPress={ajouter} style={{ minWidth: 48 }} />
         </View>
 
         {/* Articles */}
-        {articles.length === 0 && <Text style={S.doux}>La liste est vide.</Text>}
-        {articles.map((a) => (
-          <View key={a.id} style={[S.carte, S.ligne, { paddingVertical: 10 }]}>
-            <Pressable
-              style={[S.ligne, { flex: 1 }]}
-              onPress={() => {
-                db.cocherArticle(a.id, !a.coche);
-                recharger();
-              }}
-            >
-              <Text style={{ fontSize: 20 }}>{a.coche ? '☑' : '☐'}</Text>
-              <Text style={[S.texte, { flex: 1 }, a.coche ? { textDecorationLine: 'line-through', color: C.doux } : null]}>{a.texte}</Text>
-            </Pressable>
-            <Pressable
-              hitSlop={10}
-              onPress={() => {
-                db.supprimerArticle(a.id);
-                recharger();
-              }}
-            >
-              <Text style={{ color: C.doux, fontSize: 18 }}>✕</Text>
-            </Pressable>
+        <Section titre="Articles">
+          {articles.length === 0 && <Text style={[S.doux, { fontStyle: 'italic' }]}>La liste est vide.</Text>}
+          <View style={[S.carte, { padding: 4, gap: 0, display: articles.length ? 'flex' : 'none' }]}>
+            {articles.map((a, i) => (
+              <View
+                key={a.id}
+                style={[S.ligne, { paddingVertical: 12, paddingHorizontal: 12, borderTopWidth: i ? 1 : 0, borderTopColor: C.bordure }]}
+              >
+                <Pressable
+                  style={[S.ligne, { flex: 1, gap: 12 }]}
+                  onPress={() => {
+                    db.cocherArticle(a.id, !a.coche);
+                    recharger();
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: 12,
+                      borderWidth: 2,
+                      borderColor: a.coche ? C.succes : C.pale,
+                      backgroundColor: a.coche ? C.succes : 'transparent',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {!!a.coche && <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>✓</Text>}
+                  </View>
+                  <Text style={[S.texte, { flex: 1, fontSize: 16 }, a.coche ? { textDecorationLine: 'line-through', color: C.pale } : null]}>
+                    {a.texte}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  hitSlop={10}
+                  onPress={() => {
+                    db.supprimerArticle(a.id);
+                    recharger();
+                  }}
+                >
+                  <Text style={{ color: C.pale, fontSize: 18 }}>✕</Text>
+                </Pressable>
+              </View>
+            ))}
           </View>
-        ))}
+        </Section>
 
-        <Bouton titre="🗑 Supprimer la liste" variante="danger" onPress={supprimerListe} style={{ marginTop: 12 }} />
+        {/* Rattachement */}
+        <Section titre="Rattachée à">
+          <View style={[S.carte, { gap: 10 }]}>
+            <View style={S.ligne}>
+              <Text style={{ fontSize: 18 }}>{element ? (element.statut === 'unjour' ? '💡' : infoType(element.type).emoji) : '🔗'}</Text>
+              <Text style={[S.texte, { flex: 1, fontWeight: element ? '600' : '400', color: element ? C.texte : C.doux }]}>
+                {element ? element.titre : 'Rien — liste indépendante'}
+              </Text>
+              <Bouton titre={choixRattachement ? 'Fermer' : 'Changer'} variante="secondaire" petit onPress={() => setChoixRattachement((v) => !v)} />
+            </View>
+            {choixRattachement && (
+              <View style={{ borderTopWidth: 1, borderTopColor: C.bordure, paddingTop: 6 }}>
+                <Pressable onPress={() => rattacher(null)} style={{ paddingVertical: 10 }}>
+                  <Text style={[S.texte, { color: C.doux }]}>🔗 Aucun (liste indépendante)</Text>
+                </Pressable>
+                {db.elementsRattachables().map((e) => (
+                  <Pressable key={e.id} onPress={() => rattacher(e.id)} style={{ paddingVertical: 10 }}>
+                    <Text style={S.texte} numberOfLines={1}>
+                      {e.statut === 'unjour' ? '💡' : infoType(e.type).emoji} {e.titre}
+                      <Text style={S.doux}>
+                        {e.statut === 'planifie' && e.jour ? `  · ${formatJour(depuisCle(e.jour))}` : e.statut === 'inbox' ? '  · pile' : ''}
+                      </Text>
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </View>
+        </Section>
+
+        <Bouton titre="🗑 Supprimer la liste" variante="danger" onPress={supprimerListe} />
       </ScrollView>
     </View>
   );
