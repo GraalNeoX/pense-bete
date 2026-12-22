@@ -6,6 +6,7 @@ import * as db from './db';
 import { cleJour, depuisCle, Heure, lireHeure, texteHeure } from './dates';
 import { CleAgenda, Element, infoType, Repetition } from './types';
 import { annulerNotif, programmerNotif } from './notifications';
+import { enFond } from './fond';
 
 export interface InfoAgenda {
   id: string;
@@ -109,17 +110,41 @@ export function notesPour(el: Element): string {
 /** Met à jour la description dans Google Calendar (après modification d'une liste) */
 export async function majNotesEvenement(elementId: number | null) {
   if (!elementId) return;
-  const el = db.lire(elementId);
-  if (!el || el.statut !== 'planifie') return;
-  const evt = await evenement(el);
-  if (evt) await evt.update({ notes: notesPour(el) });
+  enFond('Mise à jour de la liste dans l’agenda', async () => {
+    const el = db.lire(elementId);
+    if (!el || el.statut !== 'planifie') return;
+    const evt = await evenement(el);
+    if (evt) await evt.update({ notes: notesPour(el) });
+  });
 }
 
-/** Crée l'événement dans Google Calendar et met à jour l'élément local */
-export async function planifier(el: Element, p: Planif): Promise<void> {
+// Les actions ci-dessous mettent à jour la base locale TOUT DE SUITE (l'écran réagit sans attendre),
+// puis font le travail avec l'agenda Android et les notifications en arrière-plan (voir fond.ts).
+// Les travaux de fond relisent l'élément en base pour avoir son identifiant d'événement à jour.
+
+const cacheAgendas = new Map<string, Calendar.ExpoCalendar>();
+async function agendaPar(id: string): Promise<Calendar.ExpoCalendar> {
+  let a = cacheAgendas.get(id);
+  if (!a) {
+    a = await Calendar.ExpoCalendar.get(id);
+    cacheAgendas.set(id, a);
+  }
+  return a;
+}
+
+const champsPlanif = (p: Planif) => ({
+  jour: cleJour(p.jour),
+  heure: p.heure ? texteHeure(p.heure) : null,
+  dureeMin: p.dureeMin,
+});
+
+/** Création réelle de l'événement (en arrière-plan) */
+async function creerEvenement(id: number, p: Planif) {
+  const el = db.lire(id);
+  if (!el || el.statut !== 'planifie') return; // annulé entre-temps
   const calId = agendaConfigure(infoType(el.type).agenda);
-  if (!calId) throw new Error("Aucun agenda choisi pour ce type. Va dans les réglages.");
-  const agenda = await Calendar.ExpoCalendar.get(calId);
+  if (!calId) throw new Error('Aucun agenda choisi pour ce type. Va dans les réglages.');
+  const agenda = await agendaPar(calId);
   const evt = await agenda.createEvent({
     title: el.titre,
     notes: notesPour(el),
@@ -127,14 +152,20 @@ export async function planifier(el: Element, p: Planif): Promise<void> {
     ...(el.repetition ? { recurrenceRule: { frequency: FREQUENCES[el.repetition] } } : {}),
     ...bornes(p),
   });
-  db.modifier(el.id, {
-    statut: 'planifie',
-    eventId: evt.id,
-    jour: cleJour(p.jour),
-    heure: p.heure ? texteHeure(p.heure) : null,
-    dureeMin: p.dureeMin,
-  });
+  db.modifier(el.id, { eventId: evt.id });
   await programmerNotif(el, p);
+}
+
+/** Planifie un élément : immédiat dans l'appli, l'événement Google est créé en arrière-plan */
+export async function planifier(el: Element, p: Planif): Promise<void> {
+  if (!agendaConfigure(infoType(el.type).agenda)) throw new Error('Aucun agenda choisi pour ce type. Va dans les réglages.');
+  const avant = { statut: el.statut, jour: el.jour, heure: el.heure };
+  db.modifier(el.id, { statut: 'planifie', eventId: null, ...champsPlanif(p) });
+  enFond(
+    "Ajout à l'agenda",
+    () => creerEvenement(el.id, p),
+    () => db.modifier(el.id, { statut: avant.statut, jour: avant.jour, heure: avant.heure })
+  );
 }
 
 async function evenement(el: Element): Promise<Calendar.ExpoCalendarEvent | null> {
@@ -146,39 +177,59 @@ async function evenement(el: Element): Promise<Calendar.ExpoCalendarEvent | null
   }
 }
 
+async function evenementParId(eventId: string | null): Promise<Calendar.ExpoCalendarEvent | null> {
+  if (!eventId) return null;
+  try {
+    return await Calendar.ExpoCalendarEvent.get(eventId);
+  } catch {
+    return null;
+  }
+}
+
 export async function marquerFait(el: Element) {
-  const evt = await evenement(el);
-  if (evt && !evt.title.startsWith('✅')) await evt.update({ title: `✅ ${evt.title}` });
   db.modifier(el.id, { statut: 'fait' });
-  await annulerNotif(el.id);
+  enFond('Validation dans l’agenda', async () => {
+    await annulerNotif(el.id);
+    const evt = await evenementParId(db.lire(el.id)?.eventId ?? null);
+    if (evt && !evt.title.startsWith('✅')) await evt.update({ title: `✅ ${evt.title}` });
+  });
 }
 
 export async function reporter(el: Element, p: Planif) {
-  const evt = await evenement(el);
-  if (!evt) {
-    // L'événement a disparu de l'agenda : on le recrée
-    await planifier(el, p);
-    return;
-  }
-  await evt.update({ ...bornes(p), alarms: alarmes(el, p) });
-  db.modifier(el.id, { jour: cleJour(p.jour), heure: p.heure ? texteHeure(p.heure) : null, dureeMin: p.dureeMin });
-  await annulerNotif(el.id);
-  await programmerNotif(el, p);
+  db.modifier(el.id, champsPlanif(p));
+  enFond('Report dans l’agenda', async () => {
+    await annulerNotif(el.id);
+    const frais = db.lire(el.id);
+    if (!frais) return;
+    const evt = await evenement(frais);
+    if (!evt) {
+      // L'événement a disparu de l'agenda : on le recrée
+      await creerEvenement(el.id, p);
+      return;
+    }
+    await evt.update({ ...bornes(p), alarms: alarmes(frais, p) });
+    await programmerNotif(frais, p);
+  });
 }
 
 /** Retire de l'agenda et remet dans la pile à planifier ou dans la boîte à idées */
 export async function retirerDeLAgenda(el: Element, statut: 'inbox' | 'unjour') {
-  const evt = await evenement(el);
-  if (evt) await evt.delete();
-  await annulerNotif(el.id);
+  const eventId = db.lire(el.id)?.eventId ?? el.eventId;
   db.modifier(el.id, { statut, eventId: null, jour: null, heure: null, repetition: null });
+  enFond('Retrait de l’agenda', async () => {
+    await annulerNotif(el.id);
+    const evt = await evenementParId(eventId);
+    if (evt) await evt.delete();
+  });
 }
 
 export async function abandonner(el: Element) {
-  const evt = await evenement(el);
-  if (evt) await evt.delete();
   db.modifier(el.id, { statut: 'abandonne' });
-  await annulerNotif(el.id);
+  enFond('Suppression dans l’agenda', async () => {
+    await annulerNotif(el.id);
+    const evt = await evenementParId(db.lire(el.id)?.eventId ?? null);
+    if (evt) await evt.delete();
+  });
 }
 
 /**
@@ -189,6 +240,7 @@ export async function abandonner(el: Element) {
  * Renvoie true si l'élément est toujours "planifié".
  */
 export async function synchroniser(el: Element): Promise<boolean> {
+  if (!el.eventId) return true; // création encore en cours en arrière-plan
   const evt = await evenement(el);
   if (!evt) {
     db.modifier(el.id, { statut: 'abandonne' });

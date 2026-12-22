@@ -103,14 +103,8 @@ export default function App() {
     const auj = cleJour(new Date());
     db.archiverPasses(auj);
     // Prend en compte ce qui a été modifié directement dans Google Calendar
-    for (const el of db.enRetard(auj)) {
-      try {
-        await cal.synchroniser(el);
-      } catch {
-        /* ignoré */
-      }
-    }
-    await majRappelTri();
+    await Promise.all(db.enRetard(auj).map((el) => cal.synchroniser(el).catch(() => {})));
+    majRappelTri(); // sans attendre
 
     // Ouverture par le widget, un partage ou une notification : on y va directement
     let direct = ecranDepuisPartage();

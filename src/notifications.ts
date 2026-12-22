@@ -13,6 +13,7 @@ import { cleJour, depuisCle, lireHeure, plusJours } from './dates';
 import * as cal from './calendar';
 import { Element, infoType } from './types';
 import { majWidget } from './widget';
+import { attendreFond } from './fond';
 
 const CANAL = 'pensebete';
 const ID_TRI = 'rappel-tri';
@@ -23,7 +24,10 @@ export const HEURE_SOIR = 19; // relance du soir (« Je la fais aujourd'hui »)
 
 // --- Tâche de fond : boutons de notification touchés alors que l'appli est fermée ---
 TaskManager.defineTask<Notifications.NotificationTaskPayload>(TACHE_FOND, async ({ data }) => {
-  if (data && 'actionIdentifier' in data) await traiterReponse(data as Notifications.NotificationResponse);
+  if (data && 'actionIdentifier' in data) {
+    await traiterReponse(data as Notifications.NotificationResponse);
+    await attendreFond(); // l'appli est fermée : on attend que l'agenda soit bien mis à jour
+  }
 });
 
 export async function configurerNotifications() {
@@ -35,24 +39,19 @@ export async function configurerNotifications() {
       shouldSetBadge: false,
     }),
   });
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(CANAL, {
-      name: 'Pense-bête',
-      importance: Notifications.AndroidImportance.HIGH,
-    });
-  }
+  // Canal, boutons des rappels et tâche de fond : préparés en parallèle pour un démarrage rapide
+  const canal =
+    Platform.OS === 'android'
+      ? Notifications.setNotificationChannelAsync(CANAL, { name: 'Pense-bête', importance: Notifications.AndroidImportance.HIGH })
+      : Promise.resolve(null);
   // Android affiche au maximum 3 boutons par notification
-  await Notifications.setNotificationCategoryAsync(CATEGORIE_RAPPEL, [
+  const categorie = Notifications.setNotificationCategoryAsync(CATEGORIE_RAPPEL, [
     { identifier: 'plus1h', buttonTitle: '+1 h', options: { opensAppToForeground: false } },
     { identifier: 'demain', buttonTitle: 'Demain', options: { opensAppToForeground: false } },
     { identifier: 'fait', buttonTitle: 'Fait ✔', options: { opensAppToForeground: false } },
   ]);
-  try {
-    await Notifications.registerTaskAsync(TACHE_FOND);
-  } catch {
-    /* déjà enregistrée */
-  }
-  const actuel = await Notifications.getPermissionsAsync();
+  const tache = Notifications.registerTaskAsync(TACHE_FOND).catch(() => {}); // déjà enregistrée : ignoré
+  const [actuel] = await Promise.all([Notifications.getPermissionsAsync(), canal, categorie, tache]);
   if (!actuel.granted) await Notifications.requestPermissionsAsync();
 }
 
@@ -141,25 +140,18 @@ export async function programmerNotif(el: Element, p: cal.Planif) {
   }
 }
 
+/** Annule plusieurs notifications programmées en parallèle */
+function annuler(idents: string[]) {
+  return Promise.all(idents.map((i) => Notifications.cancelScheduledNotificationAsync(i).catch(() => {})));
+}
+
 export async function annulerNotif(id: number) {
-  for (const ident of [`el-${id}`, `el-${id}-report`, `el-${id}-soir`, `tache-${id}`]) {
-    try {
-      await Notifications.cancelScheduledNotificationAsync(ident);
-    } catch {
-      /* ignoré */
-    }
-  }
+  await annuler([`el-${id}`, `el-${id}-report`, `el-${id}-soir`, `tache-${id}`]);
 }
 
 /** Annule seulement les relances ponctuelles (soir / report), pas la notification habituelle d'une série */
 export async function annulerRelances(id: number) {
-  for (const ident of [`el-${id}-report`, `el-${id}-soir`]) {
-    try {
-      await Notifications.cancelScheduledNotificationAsync(ident);
-    } catch {
-      /* ignoré */
-    }
-  }
+  await annuler([`el-${id}-report`, `el-${id}-soir`]);
 }
 
 /** Retire de l'écran les notifications affichées pour cet élément */

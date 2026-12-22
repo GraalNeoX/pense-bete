@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import * as cal from '../calendar';
 import * as db from '../db';
+import { fondEnCours, quandFondTermine } from '../fond';
 import { cleJour, debutJour, plusJours } from '../dates';
 import { Aller } from '../navigation';
 import { C, S } from '../theme';
@@ -58,6 +59,8 @@ export default function Agenda({ aller }: { aller: Aller }) {
 
   useEffect(() => {
     charger();
+    // Des modifications partent encore vers l'agenda : on rafraîchit dès qu'elles sont faites
+    return fondEnCours() ? quandFondTermine(() => charger()) : undefined;
   }, [charger]);
 
   // Regroupe par jour

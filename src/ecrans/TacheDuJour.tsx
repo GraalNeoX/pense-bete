@@ -29,7 +29,7 @@ export default function TacheDuJour({ id, aller }: { id: number; aller: Aller })
     if (occupe) return;
     setOccupe(true);
     try {
-      await retirerNotifsAffichees(el!.id);
+      retirerNotifsAffichees(el!.id); // sans attendre
       setMessage(await f());
     } catch (e: any) {
       Alert.alert('Erreur', e?.message ?? String(e));
