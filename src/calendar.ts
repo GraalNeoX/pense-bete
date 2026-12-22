@@ -166,6 +166,14 @@ export async function reporter(el: Element, p: Planif) {
   await programmerNotif(el, p);
 }
 
+/** Retire de l'agenda et remet dans la pile à planifier ou dans la boîte à idées */
+export async function retirerDeLAgenda(el: Element, statut: 'inbox' | 'unjour') {
+  const evt = await evenement(el);
+  if (evt) await evt.delete();
+  await annulerNotif(el.id);
+  db.modifier(el.id, { statut, eventId: null, jour: null, heure: null, repetition: null });
+}
+
 export async function abandonner(el: Element) {
   const evt = await evenement(el);
   if (evt) await evt.delete();

@@ -38,6 +38,8 @@ export default function Agenda({ aller }: { aller: Aller }) {
   const nbPile = db.compter('inbox');
   const nbIdees = db.compter('unjour');
   const nbListes = db.listes().length;
+  const loupes = db.enRetard(cleJour(auj));
+  const idsLoupes = new Set(loupes.map((e) => e.eventId).filter(Boolean));
 
   const jours = Array.from({ length: NB_JOURS }, (_, i) => plusJours(debut, i));
   const fenetreParDefaut = cleJour(debut) === cleJour(plusJours(auj, -1));
@@ -96,6 +98,37 @@ export default function Agenda({ aller }: { aller: Aller }) {
             <Text style={{ fontSize: 22 }}>⚙️</Text>
           </Pressable>
         </View>
+
+        {/* Pense-bêtes loupés */}
+        {loupes.length > 0 && (
+          <Pressable
+            onPress={() => aller({ nom: 'retard', depuisAccueil: true })}
+            style={({ pressed }) => ({
+              marginHorizontal: 16,
+              marginTop: 10,
+              borderRadius: 16,
+              padding: 14,
+              backgroundColor: '#FDECEA',
+              borderWidth: 1,
+              borderColor: '#F5C2BD',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12,
+              opacity: pressed ? 0.75 : 1,
+            })}
+          >
+            <Text style={{ fontSize: 26 }}>⚠️</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: C.danger }}>
+                {loupes.length === 1 ? '1 pense-bête loupé' : `${loupes.length} pense-bêtes loupés`}
+              </Text>
+              <Text style={{ fontSize: 13, color: C.danger }} numberOfLines={1}>
+                {loupes.map((e) => e.titre).join(' · ')}
+              </Text>
+            </View>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: C.danger }}>Gérer ›</Text>
+          </Pressable>
+        )}
 
         {/* Raccourcis */}
         <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginTop: 10 }}>
@@ -196,11 +229,12 @@ export default function Agenda({ aller }: { aller: Aller }) {
                 <View style={{ gap: 8 }}>
                   {liste.map((e) => {
                     const fait = e.titre.startsWith('✅');
+                    const loupe = !fait && idsLoupes.has(e.evt.id);
                     const titre = fait ? e.titre.replace(/^✅\s*/, '') : e.titre;
                     return (
                       <Pressable
                         key={e.id}
-                        onPress={() => cal.ouvrirEvenement(e)}
+                        onPress={() => (loupe ? aller({ nom: 'retard', depuisAccueil: true }) : cal.ouvrirEvenement(e))}
                         style={({ pressed }) => ({
                           flexDirection: 'row',
                           alignItems: 'center',
@@ -228,6 +262,9 @@ export default function Agenda({ aller }: { aller: Aller }) {
                             {e.journee ? 'Toute la journée' : hhmm(e.debut)}
                             {fait ? ' · fait' : ''}
                           </Text>
+                          {loupe && (
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: C.danger, marginTop: 2 }}>⚠️ Loupé · à replanifier</Text>
+                          )}
                         </View>
                       </Pressable>
                     );

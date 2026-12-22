@@ -77,21 +77,21 @@ export function compter(statut: Statut): number {
   return r?.n ?? 0;
 }
 
-/** Tâches planifiées avant aujourd'hui et pas encore faites (hors tâches répétées) */
+/** Pense-bêtes loupés : tâches et rappels planifiés avant aujourd'hui, pas encore validés (hors répétés) */
 export function enRetard(aujourdhui: string): Element[] {
   return db.getAllSync<Element>(
     `SELECT * FROM elements
-     WHERE statut = 'planifie' AND type = 'tache' AND repetition IS NULL AND jour < ?
+     WHERE statut = 'planifie' AND type IN ('tache', 'rappel') AND repetition IS NULL AND jour < ?
      ORDER BY jour`,
     aujourdhui
   );
 }
 
-/** Rappels et rendez-vous passés (non répétés) : rien à faire, on les range comme "faits". */
+/** Rendez-vous passés (non répétés) : rien à valider, on les range comme "faits". */
 export function archiverPasses(aujourdhui: string) {
   db.runSync(
     `UPDATE elements SET statut = 'fait'
-     WHERE statut = 'planifie' AND type IN ('rappel', 'rdv') AND repetition IS NULL AND jour < ?`,
+     WHERE statut = 'planifie' AND type = 'rdv' AND repetition IS NULL AND jour < ?`,
     aujourdhui
   );
 }

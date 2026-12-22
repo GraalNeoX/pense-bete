@@ -198,7 +198,13 @@ export default function App() {
       contenu = <Reglages premier={ecran.premier} onTermine={ecran.premier ? demarrer : () => setEcran({ nom: 'agenda' })} />;
       break;
     case 'retard':
-      contenu = <Retard onTermine={apresRetards} />;
+      contenu = (
+        <Retard
+          key={String(ecran.depuisAccueil)}
+          depuisAccueil={ecran.depuisAccueil}
+          onTermine={ecran.depuisAccueil ? () => setEcran({ nom: 'agenda' }) : apresRetards}
+        />
+      );
       break;
     case 'question':
       contenu = <Question aller={setEcran} />;

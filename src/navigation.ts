@@ -4,7 +4,7 @@ export type Ecran =
   | { nom: 'demarrage' }
   | { nom: 'permission' }
   | { nom: 'reglages'; premier?: boolean }
-  | { nom: 'retard' }
+  | { nom: 'retard'; depuisAccueil?: boolean }
   | { nom: 'question' }
   | { nom: 'tri'; ids: number[] }
   | { nom: 'agenda' }
