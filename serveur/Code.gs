@@ -91,6 +91,36 @@ function liensDeConnexion() {
 }
 
 /**
+ * Réparation : remet en « planifié » les éléments passés en « abandonné » à tort par la première version
+ * (événements cherchés seulement dans l'agenda principal). Seuls ceux dont l'événement Pense-bête existe
+ * encore dans Google Agenda sont remis en place (ceux vraiment abandonnés n'ont plus d'événement).
+ */
+function reparerAbandons() {
+  var tables = { Elements: lireTable_('Elements'), Listes: lireTable_('Listes'), Articles: lireTable_('Articles') };
+  var reglages = lireReglages_();
+  var repares = [];
+  tables.Elements.lignes.forEach(function (el) {
+    if (el.statut !== 'abandonne' || !el.jour || Number(el.supprime)) return;
+    el.statut = 'planifie';
+    el.gEventId = '';
+    var evt = null;
+    try {
+      evt = adopter_(el, reglages);
+    } catch (e) {
+      console.error(el.titre + ' : ' + e);
+    }
+    if (!evt) {
+      el.statut = 'abandonne'; // vraiment abandonné : on n'y touche pas
+      return;
+    }
+    el.modifieLe = Date.now();
+    repares.push(el.titre);
+  });
+  ecrireTable_('Elements', tables.Elements);
+  Logger.log(repares.length ? 'Remis en place : ' + repares.join(' | ') : 'Rien à réparer.');
+}
+
+/**
  * Change la clé secrète (si le lien de connexion a été partagé par erreur).
  * Ensuite : relancer liensDeConnexion, puis reconnecter le téléphone et le PC avec le nouveau lien.
  */
@@ -253,19 +283,38 @@ function agendaPour_(el, reglages) {
   return (id && CalendarApp.getCalendarById(id)) || CalendarApp.getDefaultCalendar();
 }
 
-function trouverEvenement_(el) {
+/**
+ * Retrouve l'événement Google d'un élément.
+ * Attention : CalendarApp.getEventById ne cherche que dans l'agenda principal ; il faut donc
+ * chercher dans chaque agenda (celui du type de l'élément d'abord, puis les autres agendas de Pense-bête).
+ */
+function trouverEvenement_(el, reglages) {
   if (!el.gEventId) return null;
-  try {
-    if (el.gSerie) return CalendarApp.getEventSeriesById(el.gEventId);
-    return CalendarApp.getEventById(el.gEventId);
-  } catch (e) {
-    return null;
+  var ids = [];
+  var premier = agendaPour_(el, reglages || lireReglages_()).getId();
+  ids.push(premier);
+  ['tache', 'rappel', 'rdv'].forEach(function (k) {
+    var id = (reglages || {})['agenda_' + k];
+    if (id && ids.indexOf(id) === -1) ids.push(id);
+  });
+  var defaut = CalendarApp.getDefaultCalendar().getId();
+  if (ids.indexOf(defaut) === -1) ids.push(defaut);
+  for (var i = 0; i < ids.length; i++) {
+    var agenda = CalendarApp.getCalendarById(ids[i]);
+    if (!agenda) continue;
+    try {
+      var evt = el.gSerie ? agenda.getEventSeriesById(el.gEventId) : agenda.getEventById(el.gEventId);
+      if (evt) return evt;
+    } catch (e) {
+      /* pas dans cet agenda */
+    }
   }
+  return null;
 }
 
 /** Crée, met à jour ou supprime l'événement Google d'un élément */
 function reconcilier_(el, tables, reglages) {
-  var evt = trouverEvenement_(el) || adopter_(el, reglages);
+  var evt = trouverEvenement_(el, reglages) || adopter_(el, reglages);
   if (!doitAvoirEvenement_(el)) {
     if (evt) evt.deleteEvent();
     el.gEventId = '';
@@ -386,7 +435,7 @@ function verifierAgenda_(tables, reglages, maintenant, aReconcilier) {
   tables.Elements.lignes.forEach(function (el) {
     if (aReconcilier[el.uid] || el.statut !== 'planifie' || el.repetition || !el.gEventId || Number(el.supprime)) return;
     if (String(el.jour) < min || String(el.jour) > max) return;
-    var evt = trouverEvenement_(el);
+    var evt = trouverEvenement_(el, reglages);
     if (!evt) {
       el.statut = 'abandonne';
       el.gEventId = '';
