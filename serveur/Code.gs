@@ -14,14 +14,18 @@
 // ----------------------------------------------------------------------------------------------
 
 var COLONNES = {
-  Elements: ['uid', 'type', 'titre', 'note', 'statut', 'jour', 'heure', 'dureeMin', 'repetition', 'creeLe', 'modifieLe', 'supprime', 'gEventId', 'gSerie'],
-  Listes: ['uid', 'nom', 'elementUid', 'creeLe', 'modifieLe', 'supprime'],
-  Articles: ['uid', 'listeUid', 'texte', 'coche', 'ordre', 'modifieLe', 'supprime'],
+  Elements: ['uid', 'type', 'titre', 'note', 'statut', 'jour', 'heure', 'dureeMin', 'repetition', 'creeLe', 'modifieLe', 'supprime', 'gEventId', 'gSerie', 'recuLe'],
+  Listes: ['uid', 'nom', 'elementUid', 'creeLe', 'modifieLe', 'supprime', 'recuLe'],
+  Articles: ['uid', 'listeUid', 'texte', 'coche', 'ordre', 'modifieLe', 'supprime', 'recuLe'],
   Reglages: ['cle', 'valeur'],
 };
 
-/** Colonnes gérées uniquement ici (jamais écrasées par le téléphone ou le PC) */
-var CHAMPS_SERVEUR = ['gEventId', 'gSerie'];
+/**
+ * Colonnes gérées uniquement ici (jamais écrasées par le téléphone ou le PC).
+ * recuLe = heure (du serveur) de la dernière modification enregistrée ici : c'est elle qui sert à savoir
+ * quoi renvoyer aux appareils, pour ne pas dépendre de l'horloge du téléphone ou du PC.
+ */
+var CHAMPS_SERVEUR = ['gEventId', 'gSerie', 'recuLe'];
 
 var NOMS_AGENDAS = { tache: /t[aâ]che/i, rappel: /rappel/i, rdv: /rendez|rdv/i };
 var FUSEAU = 'Europe/Paris';
@@ -114,6 +118,7 @@ function reparerAbandons() {
       return;
     }
     el.modifieLe = Date.now();
+    el.recuLe = el.modifieLe;
     repares.push(el.titre);
   });
   ecrireTable_('Elements', tables.Elements);
@@ -199,12 +204,12 @@ function synchroniser_(req) {
   };
   var aReconcilier = {}; // uid d'éléments dont l'événement Google doit être mis à jour
 
-  appliquer_(tables.Elements, req.elements, function (ligne) { aReconcilier[ligne.uid] = true; });
-  appliquer_(tables.Listes, req.listes, function (ligne, ancienne) {
+  appliquer_(tables.Elements, req.elements, maintenant, function (ligne) { aReconcilier[ligne.uid] = true; });
+  appliquer_(tables.Listes, req.listes, maintenant, function (ligne, ancienne) {
     if (ligne.elementUid) aReconcilier[ligne.elementUid] = true;
     if (ancienne && ancienne.elementUid) aReconcilier[ancienne.elementUid] = true;
   });
-  appliquer_(tables.Articles, req.articles, function (ligne) {
+  appliquer_(tables.Articles, req.articles, maintenant, function (ligne) {
     var l = tables.Articles.parUid[ligne.uid] && tables.Listes.parUid[ligne.listeUid];
     if (l && l.elementUid) aReconcilier[l.elementUid] = true;
   });
@@ -232,7 +237,7 @@ function synchroniser_(req) {
 
   var depuis = Number(req.depuis) || 0;
   function nouveaux(t) {
-    return t.lignes.filter(function (l) { return Number(l.modifieLe) > depuis; }).map(sansChampsServeur_);
+    return t.lignes.filter(function (l) { return Number(l.recuLe) > depuis; }).map(sansChampsServeur_);
   }
   return {
     maintenant: maintenant,
@@ -243,7 +248,7 @@ function synchroniser_(req) {
 }
 
 /** Fusionne les lignes reçues : la plus récente gagne. Les champs serveur sont conservés. */
-function appliquer_(table, recues, siChange) {
+function appliquer_(table, recues, maintenant, siChange) {
   (recues || []).forEach(function (r) {
     if (!r || !r.uid) return;
     var existante = table.parUid[r.uid];
@@ -253,6 +258,7 @@ function appliquer_(table, recues, siChange) {
     Object.keys(r).forEach(function (k) {
       if (CHAMPS_SERVEUR.indexOf(k) === -1) ligne[k] = r[k];
     });
+    ligne.recuLe = maintenant;
     if (!existante) {
       table.lignes.push(ligne);
       table.parUid[r.uid] = ligne;
@@ -440,11 +446,13 @@ function verifierAgenda_(tables, reglages, maintenant, aReconcilier) {
       el.statut = 'abandonne';
       el.gEventId = '';
       el.modifieLe = maintenant;
+      el.recuLe = maintenant;
       return;
     }
     if (evt.getTitle().indexOf('✅') === 0) {
       el.statut = 'fait';
       el.modifieLe = maintenant;
+      el.recuLe = maintenant;
       return;
     }
     var jour = formater_(evt.isAllDayEvent() ? evt.getAllDayStartDate() : evt.getStartTime(), 'yyyy-MM-dd');
@@ -453,6 +461,7 @@ function verifierAgenda_(tables, reglages, maintenant, aReconcilier) {
       el.jour = jour;
       el.heure = heure;
       el.modifieLe = maintenant;
+      el.recuLe = maintenant;
     }
   });
 }
@@ -499,6 +508,11 @@ function lireTable_(nom) {
       });
       return o;
     });
+  // Lignes enregistrées par une version précédente (sans recuLe) : on les renverra une fois à tous les appareils
+  var maintenant = Date.now();
+  lignes.forEach(function (l) {
+    if (cols.indexOf('recuLe') >= 0 && !Number(l.recuLe)) l.recuLe = maintenant;
+  });
   var parUid = {};
   lignes.forEach(function (l) { parUid[l.uid] = l; });
   return { lignes: lignes, parUid: parUid };
@@ -507,6 +521,7 @@ function lireTable_(nom) {
 function ecrireTable_(nom, table) {
   var f = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(nom);
   var cols = COLONNES[nom];
+  f.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
   if (f.getLastRow() > 1) f.getRange(2, 1, f.getLastRow() - 1, cols.length).clearContent();
   if (!table.lignes.length) return;
   var valeurs = table.lignes.map(function (l) {
