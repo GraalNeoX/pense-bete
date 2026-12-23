@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pense-bête</title>
+<meta name="theme-color" content="#3949AB">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<style>
+  :root {
+    --fond: #F3F4F9; --carte: #fff; --texte: #1C1D24; --doux: #6E7080; --pale: #A3A5B3; --bordure: #E4E5EE;
+    --primaire: #3949AB; --primaire-clair: #E8EAF6; --jaune: #FFC92E; --jaune-clair: #FFF6D9;
+    --danger: #C62828; --danger-clair: #FDECEA; --succes: #2E7D32; --succes-clair: #E8F5E9;
+    --tache: #2E7D32; --rappel: #E65100; --rdv: #1565C0; --idee: #8E24AA; --liste: #00838F;
+    --ombre: 0 2px 8px rgba(28, 29, 36, .07);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fond); color: var(--texte); font-size: 15px; }
+  button { font: inherit; cursor: pointer; }
+  input, textarea, select { font: inherit; color: var(--texte); }
+  .appli { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+  /* Barre latérale */
+  nav { background: var(--carte); box-shadow: var(--ombre); padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; }
+  .logo { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; padding: 0 8px 16px; }
+  .logo img { width: 36px; height: 36px; border-radius: 10px; }
+  nav button.onglet { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; text-align: left; padding: 11px 12px; border-radius: 12px; color: var(--texte); font-weight: 600; }
+  nav button.onglet:hover { background: var(--fond); }
+  nav button.onglet.actif { background: var(--primaire-clair); color: var(--primaire); }
+  nav .compteur { margin-left: auto; background: var(--fond); border-radius: 10px; padding: 1px 8px; font-size: 12px; color: var(--doux); }
+  nav .compteur.alerte { background: var(--danger-clair); color: var(--danger); }
+  nav .ajouter { margin: 8px 0 14px; }
+  nav .etat { margin-top: auto; font-size: 12px; color: var(--doux); padding: 8px; }
+  main { padding: 28px 36px 60px; max-width: 1100px; width: 100%; }
+  h1 { font-size: 28px; margin: 0 0 4px; font-weight: 800; }
+  .sous-titre { color: var(--doux); margin-bottom: 20px; }
+  .section { font-size: 12px; font-weight: 800; color: var(--doux); letter-spacing: .8px; text-transform: uppercase; margin: 18px 0 8px; }
+  .carte { background: var(--carte); border-radius: 18px; padding: 16px; box-shadow: var(--ombre); }
+  .bord { border-left: 5px solid var(--bordure); }
+  .ligne { display: flex; align-items: center; gap: 8px; }
+  .enveloppe { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pile { display: flex; flex-direction: column; gap: 10px; }
+  .doux { color: var(--doux); font-size: 13px; }
+  .vide { text-align: center; padding: 30px; color: var(--doux); }
+  .vide .gros { font-size: 42px; }
+  /* Boutons */
+  .b { border: 0; border-radius: 12px; padding: 10px 16px; font-weight: 700; background: var(--primaire); color: #fff; }
+  .b:hover { filter: brightness(1.08); }
+  .b.sec { background: var(--carte); color: var(--primaire); border: 1.5px solid var(--primaire-clair); }
+  .b.disc { background: transparent; color: var(--doux); }
+  .b.danger { background: var(--danger-clair); color: var(--danger); }
+  .b.succes { background: var(--succes); }
+  .b.petit { padding: 7px 12px; font-size: 14px; }
+  .puce { border: 1.5px solid var(--bordure); background: var(--carte); border-radius: 999px; padding: 7px 14px; font-weight: 500; }
+  .puce.actif { color: #fff; font-weight: 700; }
+  .champ { width: 100%; border: 1.5px solid var(--bordure); border-radius: 12px; padding: 10px 12px; background: var(--carte); }
+  textarea.champ { resize: vertical; min-height: 60px; }
+  /* Semaine */
+  .tuiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  .tuile { border: 0; text-align: left; background: var(--carte); border-radius: 16px; padding: 14px; box-shadow: var(--ombre); }
+  .tuile .n { font-size: 24px; font-weight: 800; float: right; }
+  .tuile .e { font-size: 24px; }
+  .tuile .l { display: block; margin-top: 6px; color: var(--doux); font-weight: 600; font-size: 13px; }
+  .tuile.accent { background: var(--primaire); color: #fff; }
+  .tuile.accent .l { color: #fff; }
+  .tuile.alerte { background: var(--danger-clair); color: var(--danger); }
+  .tuile.alerte .l { color: var(--danger); }
+  .bande { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 10px; }
+  .jour-b { border: 0; background: transparent; border-radius: 12px; padding: 8px 0; text-align: center; }
+  .jour-b .j { font-size: 11px; color: var(--doux); }
+  .jour-b .d { font-size: 18px; font-weight: 700; }
+  .jour-b.auj { background: var(--primaire); color: #fff; }
+  .jour-b.auj .j { color: #fff; }
+  .jour-b.passe { opacity: .5; }
+  .points { height: 6px; display: flex; justify-content: center; gap: 2px; margin-top: 3px; }
+  .points i { width: 5px; height: 5px; border-radius: 3px; display: block; }
+  .jours { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 16px; }
+  .jour { min-height: 90px; }
+  .jour.passe { opacity: .6; }
+  .jour h3 { margin: 0 0 8px; font-size: 16px; display: flex; gap: 6px; align-items: baseline; }
+  .jour h3 small { color: var(--doux); font-weight: 400; font-size: 13px; }
+  .jour.auj h3 { color: var(--primaire); }
+  .evt { display: flex; align-items: center; gap: 10px; background: var(--carte); border-radius: 14px; box-shadow: var(--ombre); overflow: hidden; border: 0; width: 100%; text-align: left; padding: 0; margin-bottom: 8px; }
+  .evt .barre { width: 6px; align-self: stretch; }
+  .evt .emo { font-size: 18px; }
+  .evt .t { flex: 1; padding: 10px 10px 10px 0; }
+  .evt .t b { display: block; font-weight: 600; }
+  .evt.fait b { text-decoration: line-through; color: var(--doux); }
+  .evt .loupe { color: var(--danger); font-size: 12px; font-weight: 700; }
+  .rien { color: var(--doux); font-style: italic; font-size: 14px; }
+  /* Pile / tri */
+  .deux { display: grid; grid-template-columns: 340px 1fr; gap: 18px; align-items: start; }
+  .item { border: 0; width: 100%; text-align: left; background: var(--carte); border-radius: 14px; box-shadow: var(--ombre); padding: 12px 14px; border-left: 5px solid var(--bordure); }
+  .item.choisi { outline: 2px solid var(--primaire); }
+  .bandeau { border-radius: 14px; padding: 12px 14px; display: flex; gap: 10px; align-items: center; }
+  .bandeau.jaune { background: var(--jaune-clair); }
+  .bandeau.rouge { background: var(--danger-clair); color: var(--danger); }
+  .bandeau.vert { background: var(--succes-clair); color: var(--succes); }
+  /* Listes */
+  .article { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-top: 1px solid var(--bordure); }
+  .article:first-child { border-top: 0; }
+  .case { width: 24px; height: 24px; border-radius: 12px; border: 2px solid var(--pale); background: transparent; color: #fff; font-weight: 800; padding: 0; }
+  .case.oui { background: var(--succes); border-color: var(--succes); }
+  .article.oui span { text-decoration: line-through; color: var(--pale); }
+  .progression { height: 6px; background: var(--bordure); border-radius: 3px; overflow: hidden; }
+  .progression i { display: block; height: 100%; background: var(--liste); }
+  /* Fenêtres */
+  .voile { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 20px; }
+  .fenetre { background: var(--fond); border-radius: 22px; padding: 22px; width: 560px; max-width: 100%; max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+  .modes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .mode { border: 0; background: var(--carte); border-radius: 14px; padding: 10px 0; box-shadow: var(--ombre); }
+  .mode span { display: block; font-size: 12px; font-weight: 700; color: var(--doux); margin-top: 2px; }
+  .mode.actif span { color: #fff; }
+  .actions3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .actions3 .b small { display: block; font-weight: 400; opacity: .8; font-size: 12px; }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--texte); color: #fff; padding: 10px 18px; border-radius: 12px; z-index: 20; }
+  .connexion { max-width: 520px; margin: 10vh auto; text-align: center; }
+  @media (max-width: 800px) {
+    .appli { grid-template-columns: 1fr; }
+    nav { position: static; height: auto; flex-direction: row; flex-wrap: wrap; }
+    nav .etat { display: none; }
+    main { padding: 18px; }
+    .deux { grid-template-columns: 1fr; }
+    .tuiles { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div id="racine"></div>
+<script>
+'use strict';
+// =====================================================================================
+// Pense-bête — version PC. Même base commune (Google Sheet + Apps Script) que le téléphone.
+// =====================================================================================
+
+const TYPES = {
+  tache: { libelle: 'Tâche', emoji: '✅', couleur: '#2E7D32', heureObligatoire: false },
+  rappel: { libelle: 'Rappel', emoji: '⏰', couleur: '#E65100', heureObligatoire: true },
+  rdv: { libelle: 'Rendez-vous', emoji: '📅', couleur: '#1565C0', heureObligatoire: true },
+};
+const REPETITIONS = { semaine: 'Chaque semaine', mois: 'Chaque mois', annee: 'Chaque année' };
+const JOURS_COURTS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+const JOURS_LONGS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const MOIS_COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const HEURES_RAPIDES = [['Matin 9 h', '09:00'], ['Midi', '12:00'], ['Après-midi 14 h', '14:00'], ['Soir 20 h', '20:00']];
+const DUREES = [['30 min', 30], ['1 h', 60], ['2 h', 120], ['½ journée', 240]];
+
+// ---------- Outils ----------
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 14);
+const cleJour = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const depuisCle = (c) => { const [a, m, j] = c.split('-').map(Number); return new Date(a, m - 1, j); };
+const debutJour = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const plusJours = (d, n) => { const r = new Date(d); r.setDate(r.getDate() + n); return r; };
+function formatJour(d) {
+  const ecart = Math.round((debutJour(d) - debutJour()) / 86400000);
+  if (ecart === 0) return "aujourd'hui";
+  if (ecart === 1) return 'demain';
+  if (ecart === -1) return 'hier';
+  return `${JOURS_LONGS[d.getDay()]} ${d.getDate()} ${MOIS_COURTS[d.getMonth()]}`;
+}
+function nomJour(d) {
+  const ecart = Math.round((debutJour(d) - debutJour()) / 86400000);
+  if (ecart === 0) return "Aujourd'hui";
+  if (ecart === -1) return 'Hier';
+  if (ecart === 1) return 'Demain';
+  const n = JOURS_LONGS[d.getDay()];
+  return n[0].toUpperCase() + n.slice(1);
+}
+function choixRapides() {
+  const auj = debutJour();
+  const js = auj.getDay();
+  return [
+    ["Aujourd'hui", auj],
+    ['Demain', plusJours(auj, 1)],
+    ['Après-demain', plusJours(auj, 2)],
+    ['Ce week-end', js === 6 || js === 0 ? auj : plusJours(auj, 6 - js)],
+    ['Sem. prochaine', plusJours(auj, ((8 - js) % 7) || 7)],
+  ];
+}
+function toast(t) {
+  const d = document.createElement('div');
+  d.className = 'toast'; d.textContent = t; document.body.appendChild(d);
+  setTimeout(() => d.remove(), 2200);
+}
+
+// Détection simple d'une date dans le texte (« demain », « jeudi », « le 14 », « 10h30 »…)
+function analyserTexte(texte) {
+  const t = texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const auj = debutJour();
+  let jour = null, heure = null;
+  if (/\bapres[- ]demain\b/.test(t)) jour = plusJours(auj, 2);
+  else if (/\bdemain\b/.test(t)) jour = plusJours(auj, 1);
+  else if (/\baujourd'?hui\b|\bce soir\b|\bce matin\b/.test(t)) jour = auj;
+  else {
+    const noms = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+    const i = noms.findIndex((n) => new RegExp(`\\b${n}\\b`).test(t));
+    if (i >= 0) jour = plusJours(auj, ((i - auj.getDay() + 7) % 7) || 7);
+  }
+  if (!jour) {
+    const dm = t.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
+    const le = t.match(/\ble (\d{1,2})\b(?!\s*h)/);
+    if (dm) {
+      let a = dm[3] ? Number(dm[3]) : auj.getFullYear(); if (a < 100) a += 2000;
+      let d = new Date(a, Number(dm[2]) - 1, Number(dm[1]));
+      if (!dm[3] && d < auj) d = new Date(a + 1, Number(dm[2]) - 1, Number(dm[1]));
+      if (d.getDate() === Number(dm[1])) jour = d;
+    } else if (le) {
+      const j = Number(le[1]);
+      let d = new Date(auj.getFullYear(), auj.getMonth(), j);
+      if (d < auj) d = new Date(auj.getFullYear(), auj.getMonth() + 1, j);
+      if (j >= 1 && j <= 31 && d.getDate() === j) jour = d;
+    }
+  }
+  const h = t.match(/\b(\d{1,2})\s*(?:h|:)\s*(\d{2})?\b/);
+  if (h && Number(h[1]) < 24) heure = `${String(h[1]).padStart(2, '0')}:${h[2] || '00'}`;
+  else if (/\bce soir\b/.test(t)) heure = '20:00';
+  if (!jour && !heure) return null;
+  return { jour: jour || auj, heure };
+}
+
+// =====================================================================================
+// Données et synchronisation
+// =====================================================================================
+const CLE_STOCK = 'pensebete_donnees_v1';
+const D = { conf: null, depuis: 0, elements: {}, listes: {}, articles: {}, sales: {} };
+let etatSync = { statut: 'non-configure', derniere: null, erreur: '' };
+
+function sauver() {
+  localStorage.setItem(CLE_STOCK, JSON.stringify(D));
+}
+function charger() {
+  try { Object.assign(D, JSON.parse(localStorage.getItem(CLE_STOCK) || '{}')); } catch (e) { /* vide */ }
+  // Connexion reçue par le lien : …/#url=…&cle=…
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('url') && h.get('cle')) {
+    D.conf = { url: h.get('url'), cle: h.get('cle') };
+    D.depuis = 0;
+    history.replaceState(null, '', location.pathname);
+    sauver();
+  }
+  if (D.conf) etatSync.statut = 'ok';
+}
+
+const normaliser = {
+  elements: (r) => ({ ...r, dureeMin: Number(r.dureeMin) || 60, modifieLe: Number(r.modifieLe) || 0, supprime: Number(r.supprime) || 0,
+    jour: r.jour || '', heure: r.heure || '', repetition: r.repetition || '', note: r.note || '' }),
+  listes: (r) => ({ ...r, modifieLe: Number(r.modifieLe) || 0, supprime: Number(r.supprime) || 0, elementUid: r.elementUid || '' }),
+  articles: (r) => ({ ...r, coche: Number(r.coche) || 0, ordre: Number(r.ordre) || 0, modifieLe: Number(r.modifieLe) || 0, supprime: Number(r.supprime) || 0 }),
+};
+
+/** Modifie (ou crée) une ligne localement, puis synchronise */
+function ecrire(table, ligne) {
+  ligne.modifieLe = Date.now();
+  D[table][ligne.uid] = normaliser[table](ligne);
+  D.sales[`${table}:${ligne.uid}`] = ligne.modifieLe;
+  sauver();
+  rendre();
+  planifierSync();
+}
+
+async function appeler(action, donnees = {}) {
+  if (!D.conf) throw new Error('Pas encore relié à la base');
+  const rep = await fetch(D.conf.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ cle: D.conf.cle, action, ...donnees }),
+  });
+  const json = await rep.json();
+  if (!json.ok) throw new Error(json.erreur || 'Erreur de la base');
+  return json;
+}
+
+let syncEnCours = null, syncARefaire = false, minuterie = null;
+function planifierSync(delai = 1200) {
+  clearTimeout(minuterie);
+  minuterie = setTimeout(synchroniser, delai);
+}
+async function synchroniser() {
+  if (!D.conf) return;
+  if (syncEnCours) { syncARefaire = true; return syncEnCours; }
+  etatSync.statut = 'en-cours'; rendreEtat();
+  syncEnCours = (async () => {
+    try {
+      do {
+        syncARefaire = false;
+        const envoi = { elements: [], listes: [], articles: [] };
+        const cles = Object.keys(D.sales);
+        for (const k of cles) {
+          const [t, u] = k.split(':');
+          if (D[t][u]) envoi[t].push(D[t][u]);
+        }
+        const rep = await appeler('sync', { depuis: D.depuis, ...envoi });
+        // Lignes envoyées et non modifiées entre-temps : plus « sales »
+        for (const k of cles) {
+          const [t, u] = k.split(':');
+          if (D[t][u] && D.sales[k] === D[t][u].modifieLe) delete D.sales[k];
+        }
+        for (const t of ['elements', 'listes', 'articles']) {
+          for (const r of rep[t] || []) {
+            const n = normaliser[t](r);
+            const local = D[t][n.uid];
+            if (local && local.modifieLe >= n.modifieLe) continue;
+            D[t][n.uid] = n;
+          }
+        }
+        D.depuis = Math.max(0, rep.maintenant - 2000);
+        sauver();
+      } while (syncARefaire);
+      etatSync = { statut: 'ok', derniere: Date.now(), erreur: '' };
+    } catch (e) {
+      etatSync = { ...etatSync, statut: 'erreur', erreur: e.message || String(e) };
+    } finally {
+      syncEnCours = null;
+    }
+    rendre();
+  })();
+  return syncEnCours;
+}
+
+// ---------- Lectures ----------
+const vivants = (t) => Object.values(D[t]).filter((r) => !r.supprime);
+const elementsStatut = (s) => vivants('elements').filter((e) => e.statut === s).sort((a, b) => String(a.creeLe).localeCompare(String(b.creeLe)));
+const listesDe = (euid) => vivants('listes').filter((l) => l.elementUid === euid);
+const articlesDe = (luid) => vivants('articles').filter((a) => a.listeUid === luid).sort((a, b) => a.coche - b.coche || a.ordre - b.ordre);
+const loupes = () => {
+  const auj = cleJour(new Date());
+  return vivants('elements').filter((e) => e.statut === 'planifie' && (e.type === 'tache' || e.type === 'rappel') && !e.repetition && e.jour && e.jour < auj)
+    .sort((a, b) => a.jour.localeCompare(b.jour));
+};
+function occurrences(el, debut, fin) {
+  if (!el.jour) return [];
+  const d0 = depuisCle(el.jour);
+  if (!el.repetition) return d0 >= debut && d0 < fin ? [d0] : [];
+  const res = [];
+  for (let d = new Date(debut); d < fin; d = plusJours(d, 1)) {
+    if (d < d0) continue;
+    if (el.repetition === 'semaine' && d.getDay() === d0.getDay()) res.push(new Date(d));
+    if (el.repetition === 'mois' && d.getDate() === d0.getDate()) res.push(new Date(d));
+    if (el.repetition === 'annee' && d.getDate() === d0.getDate() && d.getMonth() === d0.getMonth()) res.push(new Date(d));
+  }
+  return res;
+}
+
+// ---------- Actions ----------
+function ajouterElement(type, titre, note, statut) {
+  const e = { uid: uid(), type, titre: titre.trim(), note: (note || '').trim(), statut, jour: '', heure: '', dureeMin: 60, repetition: '', creeLe: new Date().toISOString(), supprime: 0 };
+  ecrire('elements', e);
+  return e;
+}
+const modifierEl = (e, champs) => ecrire('elements', { ...e, ...champs });
+const planifierEl = (e, jour, heure, dureeMin, extra = {}) =>
+  modifierEl(e, { ...extra, statut: 'planifie', jour: cleJour(jour), heure: heure || '', dureeMin: dureeMin || e.dureeMin || 60 });
+const retirerEl = (e, statut) => modifierEl(e, { statut, jour: '', heure: '', repetition: '' });
+function supprimerEl(e) {
+  ecrire('elements', { ...e, supprime: 1 });
+  for (const l of listesDe(e.uid)) ecrire('listes', { ...l, elementUid: '' });
+}
+function creerListe(nom, elementUid = '') {
+  const l = { uid: uid(), nom: nom.trim() || 'Liste', elementUid, creeLe: new Date().toISOString(), supprime: 0 };
+  ecrire('listes', l);
+  return l;
+}
+function ajouterArticle(liste, texte) {
+  const max = Math.max(0, ...articlesDe(liste.uid).map((a) => a.ordre));
+  ecrire('articles', { uid: uid(), listeUid: liste.uid, texte: texte.trim(), coche: 0, ordre: max + 1, supprime: 0 });
+}
+
+// =====================================================================================
+// Interface
+// =====================================================================================
+const V = { onglet: 'semaine', debut: plusJours(debutJour(), -1), triUid: null, listeUid: null, fenetre: null, agendas: null };
+
+function aller(onglet, extra = {}) {
+  Object.assign(V, { onglet }, extra);
+  rendre();
+}
+
+function rendreEtat() {
+  const el = $('#etat');
+  if (!el) return;
+  const s = etatSync;
+  el.innerHTML = s.statut === 'en-cours' ? '🔄 Synchronisation…'
+    : s.statut === 'erreur' ? `⚠️ Hors ligne<br><span title="${esc(s.erreur)}">${esc(s.erreur).slice(0, 60)}</span>`
+    : s.derniere ? `✅ Synchronisé à ${new Date(s.derniere).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : '✅ Relié à la base';
+}
+
+function rendre() {
+  const r = $('#racine');
+  if (!D.conf) { r.innerHTML = vueConnexion(); return; }
+  const nb = { pile: elementsStatut('inbox').length, idees: elementsStatut('unjour').length, listes: vivants('listes').length, loupes: loupes().length };
+  const onglet = (id, emo, lib, n, alerte) =>
+    `<button class="onglet ${V.onglet === id ? 'actif' : ''}" onclick="aller('${id}')">${emo} ${lib}${n !== undefined ? `<span class="compteur ${alerte && n ? 'alerte' : ''}">${n}</span>` : ''}</button>`;
+  r.innerHTML = `
+    <div class="appli">
+      <nav>
+        <div class="logo"><img src="icone-192.png" alt="">Pense-bête</div>
+        <button class="b ajouter" onclick="ouvrirCapture('tache')">+ Nouveau pense-bête</button>
+        ${onglet('semaine', '📅', 'Semaine')}
+        ${onglet('pile', '📥', 'À planifier', nb.pile)}
+        ${onglet('loupes', '⚠️', 'Loupés', nb.loupes, true)}
+        ${onglet('idees', '💡', 'Idées', nb.idees)}
+        ${onglet('listes', '🛒', 'Listes', nb.listes)}
+        ${onglet('reglages', '⚙️', 'Réglages')}
+        <div class="etat" id="etat"></div>
+      </nav>
+      <main>${({ semaine: vueSemaine, pile: vuePile, loupes: vueLoupes, idees: vueIdees, listes: vueListes, reglages: vueReglages })[V.onglet](nb)}</main>
+    </div>
+    ${V.fenetre ? `<div class="voile" onclick="if(event.target===this)fermer()">${V.fenetre()}</div>` : ''}`;
+  rendreEtat();
+}
+
+// ---------- Connexion ----------
+function vueConnexion() {
+  return `<div class="connexion carte">
+    <div style="font-size:52px">📝</div><h1>Pense-bête sur PC</h1>
+    <p class="doux" style="font-size:15px;line-height:1.5">Pour relier cette page à ta base :<br>
+    1. Ouvre ton Google Sheet « Pense-bête », onglet <b>Connexion</b>.<br>
+    2. Clique sur « Ouvrir la page de connexion ».<br>
+    3. Clique sur <b>« Ouvrir Pense-bête sur ce PC »</b>.</p></div>`;
+}
+
+// ---------- Semaine ----------
+function vueSemaine(nb) {
+  const auj = debutJour();
+  const jours = Array.from({ length: 8 }, (_, i) => plusJours(V.debut, i));
+  const fin = plusJours(V.debut, 8);
+  const parJour = {};
+  for (const el of vivants('elements').filter((e) => (e.statut === 'planifie' || e.statut === 'fait') && e.jour)) {
+    for (const d of occurrences(el, V.debut, fin)) (parJour[cleJour(d)] ||= []).push(el);
+  }
+  for (const k in parJour) parJour[k].sort((a, b) => (a.heure ? 1 : 0) - (b.heure ? 1 : 0) || String(a.heure).localeCompare(String(b.heure)));
+  const idsLoupes = new Set(loupes().map((e) => e.uid));
+  const parDefaut = cleJour(V.debut) === cleJour(plusJours(auj, -1));
+  const f = plusJours(V.debut, 7);
+  return `
+    <h1>Pense-bête</h1>
+    <div class="sous-titre">${JOURS_LONGS[auj.getDay()]} ${auj.getDate()} ${MOIS[auj.getMonth()]}</div>
+    <div class="tuiles">
+      <button class="tuile ${nb.loupes ? 'alerte' : ''}" onclick="aller('loupes')"><span class="e">⚠️</span><span class="n">${nb.loupes}</span><span class="l">Loupés</span></button>
+      <button class="tuile ${nb.pile ? 'accent' : ''}" onclick="aller('pile')"><span class="e">📥</span><span class="n">${nb.pile}</span><span class="l">À planifier</span></button>
+      <button class="tuile" onclick="aller('idees')"><span class="e">💡</span><span class="n">${nb.idees}</span><span class="l">Idées</span></button>
+      <button class="tuile" onclick="aller('listes')"><span class="e">🛒</span><span class="n">${nb.listes}</span><span class="l">Listes</span></button>
+    </div>
+    <div class="carte">
+      <div class="ligne" style="justify-content:space-between">
+        <button class="b disc" onclick="V.debut=plusJours(V.debut,-7);rendre()">‹ Semaine précédente</button>
+        <div style="text-align:center"><b>${V.debut.getDate()} ${MOIS_COURTS[V.debut.getMonth()]} – ${f.getDate()} ${MOIS_COURTS[f.getMonth()]}</b>
+        ${parDefaut ? '' : `<br><a href="#" onclick="V.debut=plusJours(debutJour(),-1);rendre();return false" class="doux">Revenir à aujourd'hui</a>`}</div>
+        <button class="b disc" onclick="V.debut=plusJours(V.debut,7);rendre()">Semaine suivante ›</button>
+      </div>
+      <div class="bande">${jours.map((d) => {
+        const l = parJour[cleJour(d)] || [];
+        return `<button class="jour-b ${cleJour(d) === cleJour(auj) ? 'auj' : ''} ${d < auj ? 'passe' : ''}" onclick="document.getElementById('j-${cleJour(d)}').scrollIntoView({behavior:'smooth',block:'center'})">
+          <div class="j">${JOURS_COURTS[d.getDay()]}</div><div class="d">${d.getDate()}</div>
+          <div class="points">${l.slice(0, 3).map((e) => `<i style="background:${cleJour(d) === cleJour(auj) ? '#fff' : TYPES[e.type]?.couleur}"></i>`).join('')}</div></button>`;
+      }).join('')}</div>
+    </div>
+    <div class="jours">${jours.map((d) => {
+      const l = parJour[cleJour(d)] || [];
+      const estAuj = cleJour(d) === cleJour(auj);
+      return `<div class="jour ${estAuj ? 'auj' : ''} ${d < auj ? 'passe' : ''}" id="j-${cleJour(d)}">
+        <h3>${nomJour(d)} <small>${JOURS_COURTS[d.getDay()]} ${d.getDate()} ${MOIS_COURTS[d.getMonth()]}</small></h3>
+        ${l.length ? l.map((e) => carteEvt(e, idsLoupes.has(e.uid))).join('') : '<div class="rien">Rien de prévu</div>'}
+      </div>`;
+    }).join('')}</div>`;
+}
+function carteEvt(e, loupe) {
+  const t = TYPES[e.type] || TYPES.tache;
+  const fait = e.statut === 'fait' && e.type !== 'rdv';
+  return `<button class="evt ${fait ? 'fait' : ''}" onclick="ouvrirFiche('${e.uid}')">
+    <span class="barre" style="background:${t.couleur}"></span><span class="emo">${fait ? '✔️' : t.emoji}</span>
+    <span class="t"><b>${esc(e.titre)}</b><span class="doux">${e.heure ? e.heure : 'Toute la journée'}${fait ? ' · fait' : ''}${e.repetition ? ' · 🔁' : ''}</span>
+    ${loupe ? '<div class="loupe">⚠️ Loupé · à replanifier</div>' : ''}</span></button>`;
+}
+
+// ---------- Pile à planifier (tri) ----------
+function vuePile() {
+  const pile = elementsStatut('inbox');
+  if (!pile.find((e) => e.uid === V.triUid)) V.triUid = pile[0]?.uid || null;
+  return `<h1>À planifier</h1><div class="sous-titre">${pile.length ? `${pile.length} pense-bête(s) dans la pile` : ''}</div>
+    ${pile.length ? `<div class="deux">
+      <div class="pile">${pile.map((e) => `<button class="item ${e.uid === V.triUid ? 'choisi' : ''}" style="border-left-color:${TYPES[e.type]?.couleur}"
+        onclick="V.triUid='${e.uid}';rendre()">${TYPES[e.type]?.emoji} ${esc(e.titre)}</button>`).join('')}</div>
+      <div>${V.triUid ? panneauPlanif(D.elements[V.triUid], 'tri') : ''}</div>
+    </div>` : `<div class="carte vide"><div class="gros">👍</div><b>La pile est vide</b><br>Tout est planifié.</div>`}`;
+}
+
+/** Panneau de planification (tri de la pile, ou replanification dans la fiche) */
+const P = {}; // réglages en cours par élément : { type, avecHeure, heure, duree, repetition }
+function etatPlanif(e) {
+  if (!P[e.uid]) {
+    const s = analyserTexte(e.titre);
+    P[e.uid] = { type: TYPES[e.type] ? e.type : 'tache', avecHeure: !!(e.heure || s?.heure), heure: e.heure || s?.heure || '', duree: e.dureeMin || 60, repetition: e.repetition || '' };
+  }
+  return P[e.uid];
+}
+function panneauPlanif(e, contexte) {
+  const p = etatPlanif(e);
+  const t = TYPES[p.type];
+  const besoinHeure = t.heureObligatoire || p.avecHeure;
+  const s = contexte === 'tri' ? analyserTexte(e.titre) : null;
+  const puce = (txt, actif, js, coul = 'var(--primaire)') =>
+    `<button class="puce ${actif ? 'actif' : ''}" style="${actif ? `background:${coul};border-color:${coul}` : ''}" onclick="${js}">${txt}</button>`;
+  const maj = (k, v) => `P['${e.uid}'].${k}=${v};rendre()`;
+  return `<div class="pile">
+    ${contexte === 'tri' ? `<div class="carte bord" style="border-left-color:${t.couleur}">
+      <input class="champ" style="border:0;padding:0;font-size:19px;font-weight:700" value="${esc(e.titre)}" onchange="modifierEl(D.elements['${e.uid}'],{titre:this.value})">
+      ${e.note ? `<div class="doux" style="margin-top:6px">${esc(e.note)}</div>` : ''}
+      <div class="enveloppe" style="margin-top:10px">${Object.entries(TYPES).map(([k, v]) => puce(`${v.emoji} ${v.libelle}`, p.type === k, maj('type', `'${k}'`), v.couleur)).join('')}
+      ${puce(listesDe(e.uid).length ? '🛒 Liste ✓' : '🛒 + Liste', listesDe(e.uid).length > 0, `ouvrirListeDe('${e.uid}')`, 'var(--liste)')}</div>
+    </div>` : ''}
+    ${s && s.jour ? `<button class="bandeau jaune" style="border:0;text-align:left;cursor:pointer" onclick="planifierDepuisPanneau('${e.uid}','${cleJour(s.jour)}','${s.heure || ''}')">
+      <span style="font-size:20px">✨</span><span style="flex:1"><span class="doux">Date repérée dans le texte</span><br><b>${formatJour(s.jour)}${s.heure ? ' à ' + s.heure : ''}</b></span><b style="color:var(--primaire)">Valider ›</b></button>` : ''}
+    <div class="carte">
+      ${!t.heureObligatoire ? `<div class="section" style="margin-top:0">Horaire</div><div class="enveloppe">${puce('Toute la journée', !p.avecHeure, maj('avecHeure', 'false'))}${puce('À une heure précise', p.avecHeure, maj('avecHeure', 'true'))}</div>` : ''}
+      ${besoinHeure ? `<div class="section">Heure</div><div class="enveloppe">${HEURES_RAPIDES.map(([l, h]) => puce(l, p.heure === h, maj('heure', `'${h}'`))).join('')}
+        <input type="time" class="champ" style="width:auto" value="${p.heure}" onchange="${maj('heure', 'this.value')}"></div>` : ''}
+      ${p.type === 'rdv' ? `<div class="section">Durée</div><div class="enveloppe">${DUREES.map(([l, d]) => puce(l, p.duree === d, maj('duree', d))).join('')}</div>` : ''}
+      <div class="section">Répéter</div><div class="enveloppe">${puce('Non', !p.repetition, maj('repetition', "''"))}${Object.entries(REPETITIONS).map(([k, l]) => puce(l, p.repetition === k, maj('repetition', `'${k}'`))).join('')}</div>
+    </div>
+    <div class="section">${contexte === 'tri' ? 'Quel jour ?' : 'Nouveau jour'}</div>
+    <div class="enveloppe">${choixRapides().map(([l, d]) => `<button class="b sec petit" onclick="planifierDepuisPanneau('${e.uid}','${cleJour(d)}')">${l}</button>`).join('')}
+      <input type="date" class="champ" style="width:auto" onchange="if(this.value)planifierDepuisPanneau('${e.uid}',this.value)"></div>
+    ${contexte === 'tri' ? `<div class="section">Ou bien</div><div class="enveloppe">
+      <button class="b sec petit" onclick="retirerEl(D.elements['${e.uid}'],'unjour');toast('Rangé dans les idées')">💡 Idées</button>
+      <button class="b sec petit" onclick="modifierEl(D.elements['${e.uid}'],{statut:'fait'});toast('Fait ✔')">✔ Déjà fait</button>
+      <button class="b danger petit" onclick="if(confirm('Supprimer ?'))supprimerEl(D.elements['${e.uid}'])">🗑 Supprimer</button></div>` : ''}
+  </div>`;
+}
+function planifierDepuisPanneau(u, jourCle, heureProposee) {
+  const e = D.elements[u];
+  const p = etatPlanif(e);
+  const t = TYPES[p.type];
+  let heure = heureProposee || ((t.heureObligatoire || p.avecHeure) ? p.heure : '');
+  if ((t.heureObligatoire || p.avecHeure) && !heure) { alert("Choisis d'abord une heure."); return; }
+  const duree = p.type === 'rdv' ? p.duree : p.type === 'rappel' ? 15 : 30;
+  planifierEl(e, depuisCle(jourCle), heure, duree, { type: p.type, repetition: p.repetition });
+  delete P[u];
+  V.fenetre = null;
+  toast(`Planifié ${formatJour(depuisCle(jourCle))}${heure ? ' à ' + heure : ''} ✔`);
+  rendre();
+}
+
+// ---------- Loupés ----------
+function vueLoupes() {
+  const l = loupes();
+  return `<h1>Pense-bêtes loupés</h1><div class="sous-titre">${l.length ? `${l.length} à traiter` : ''}</div>
+    ${l.length ? `<div class="bandeau rouge" style="margin-bottom:12px">⚠️ Prévus avant aujourd'hui et pas encore validés.</div>` : ''}
+    <div class="pile">${l.length ? l.map((e) => `<div class="carte bord" style="border-left-color:${TYPES[e.type]?.couleur}">
+      <b style="font-size:17px">${TYPES[e.type]?.emoji} ${esc(e.titre)}</b>
+      <div style="color:var(--danger);font-size:13px;font-weight:600;margin:4px 0 10px">Prévu ${formatJour(depuisCle(e.jour))}${e.heure ? ' à ' + e.heure : ''}</div>
+      <div class="enveloppe">
+        <button class="b succes petit" onclick="modifierEl(D.elements['${e.uid}'],{statut:'fait'})">✔ Fait</button>
+        <button class="b petit" onclick="ouvrirFiche('${e.uid}',true)">↪ Replanifier</button>
+        <button class="b sec petit" onclick="retirerEl(D.elements['${e.uid}'],'inbox')">📥 Pile</button>
+        <button class="b sec petit" onclick="retirerEl(D.elements['${e.uid}'],'unjour')">💡 Idées</button>
+        <button class="b danger petit" onclick="if(confirm('Abandonner ?'))modifierEl(D.elements['${e.uid}'],{statut:'abandonne'})">✖ Abandonner</button>
+      </div></div>`).join('') : `<div class="carte vide"><div class="gros">🎉</div><b>Rien de loupé</b><br>Tout est à jour.</div>`}</div>`;
+}
+
+// ---------- Idées ----------
+function vueIdees() {
+  const l = elementsStatut('unjour');
+  return `<h1>Boîte à idées</h1><div class="sous-titre">${l.length ? `${l.length} idée(s)` : ''}</div>
+    <button class="b sec" onclick="ouvrirCapture('idee')" style="margin-bottom:12px">+ Nouvelle idée</button>
+    <div class="jours" style="margin-top:0">${l.length ? l.map((e) => `<div class="carte bord pile" style="border-left-color:var(--idee);gap:8px">
+      <b style="font-size:16px">${esc(e.titre)}</b>${e.note ? `<div class="doux">${esc(e.note)}</div>` : ''}
+      <div class="enveloppe">
+        <button class="b petit" onclick="modifierEl(D.elements['${e.uid}'],{statut:'inbox'});aller('pile',{triUid:'${e.uid}'})">🗓️ Planifier</button>
+        <button class="b sec petit" onclick="navigator.clipboard.writeText(${esc(JSON.stringify(e.titre + (e.note ? '\n' + e.note : '')))});toast('Copié ✓')">📋 Copier</button>
+        <button class="b sec petit" onclick="ouvrirListeDe('${e.uid}')">🛒 ${listesDe(e.uid).length ? '✓' : '+'}</button>
+        <button class="b danger petit" onclick="if(confirm('Supprimer cette idée ?'))supprimerEl(D.elements['${e.uid}'])">🗑</button>
+      </div></div>`).join('') : `<div class="carte vide"><div class="gros">💡</div><b>La boîte à idées est vide</b></div>`}</div>`;
+}
+
+// ---------- Listes ----------
+function ouvrirListeDe(euid) {
+  const l = listesDe(euid)[0] || creerListe(D.elements[euid].titre, euid);
+  V.fenetre = null;
+  aller('listes', { listeUid: l.uid });
+}
+function vueListes() {
+  const ls = vivants('listes').sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe)));
+  const l = V.listeUid && D.listes[V.listeUid] && !D.listes[V.listeUid].supprime ? D.listes[V.listeUid] : null;
+  return `<h1>Listes</h1><div class="sous-titre">${ls.length ? `${ls.length} liste(s)` : ''}</div>
+    <div class="deux">
+      <div class="pile">
+        <div class="carte ligne"><span>🛒</span><input class="champ" style="border:0;padding:4px" placeholder="Nouvelle liste…" id="nouvelle-liste"
+          onkeydown="if(event.key==='Enter'){const l=creerListe(this.value);V.listeUid=l.uid;rendre()}">
+          <button class="b petit" onclick="const l=creerListe($('#nouvelle-liste').value);V.listeUid=l.uid;rendre()">Créer</button></div>
+        ${ls.map((x) => {
+          const a = articlesDe(x.uid), c = a.filter((y) => y.coche).length;
+          const el = x.elementUid && D.elements[x.elementUid];
+          return `<button class="item ${l && l.uid === x.uid ? 'choisi' : ''}" style="border-left-color:var(--liste)" onclick="V.listeUid='${x.uid}';rendre()">
+            <div class="ligne" style="justify-content:space-between"><b>${esc(x.nom)}</b><span class="doux">${a.length && c === a.length ? '✓ Terminée' : `${c}/${a.length}`}</span></div>
+            <div class="progression" style="margin-top:8px"><i style="width:${a.length ? (c / a.length) * 100 : 0}%"></i></div>
+            ${el && !el.supprime ? `<div class="doux" style="margin-top:6px">🔗 ${esc(el.titre)}</div>` : ''}</button>`;
+        }).join('')}
+      </div>
+      <div>${l ? detailListe(l) : `<div class="carte vide">Choisis une liste à gauche.</div>`}</div>
+    </div>`;
+}
+function detailListe(l) {
+  const a = articlesDe(l.uid);
+  const rattachables = vivants('elements').filter((e) => ['inbox', 'unjour', 'planifie'].includes(e.statut));
+  return `<div class="pile">
+    <div class="carte bord" style="border-left-color:var(--liste)">
+      <input class="champ" style="border:0;padding:0;font-size:20px;font-weight:800" value="${esc(l.nom)}" onchange="ecrire('listes',{...D.listes['${l.uid}'],nom:this.value||'Liste'})">
+    </div>
+    <div class="carte ligne"><input class="champ" style="border:0" placeholder="Ajouter un article (Entrée)" id="nouvel-article"
+      onkeydown="if(event.key==='Enter'&&this.value.trim()){ajouterArticle(D.listes['${l.uid}'],this.value);setTimeout(()=>$('#nouvel-article').focus())}">
+      <button class="b petit" onclick="const c=$('#nouvel-article');if(c.value.trim())ajouterArticle(D.listes['${l.uid}'],c.value)">+</button></div>
+    <div class="carte">${a.length ? a.map((x) => `<div class="article ${x.coche ? 'oui' : ''}">
+      <button class="case ${x.coche ? 'oui' : ''}" onclick="ecrire('articles',{...D.articles['${x.uid}'],coche:${x.coche ? 0 : 1}})">${x.coche ? '✓' : ''}</button>
+      <span style="flex:1">${esc(x.texte)}</span>
+      <button class="b disc petit" onclick="ecrire('articles',{...D.articles['${x.uid}'],supprime:1})">✕</button></div>`).join('') : '<div class="rien">La liste est vide.</div>'}</div>
+    <div class="section">Rattachée à</div>
+    <select class="champ" onchange="ecrire('listes',{...D.listes['${l.uid}'],elementUid:this.value})">
+      <option value="">— Rien (liste indépendante)</option>
+      ${rattachables.map((e) => `<option value="${e.uid}" ${e.uid === l.elementUid ? 'selected' : ''}>${e.statut === 'unjour' ? '💡' : TYPES[e.type]?.emoji} ${esc(e.titre)}${e.statut === 'planifie' && e.jour ? ' · ' + formatJour(depuisCle(e.jour)) : e.statut === 'inbox' ? ' · pile' : ''}</option>`).join('')}
+    </select>
+    <button class="b danger" onclick="if(confirm('Supprimer la liste ?')){for(const x of articlesDe('${l.uid}'))ecrire('articles',{...x,supprime:1});ecrire('listes',{...D.listes['${l.uid}'],supprime:1});V.listeUid=null;rendre()}">🗑 Supprimer la liste</button>
+  </div>`;
+}
+
+// ---------- Réglages ----------
+function vueReglages() {
+  if (!V.agendas) appeler('agendas').then((r) => { V.agendas = r; rendre(); }).catch((e) => { V.agendas = { erreur: e.message }; rendre(); });
+  const ag = V.agendas;
+  return `<h1>Réglages</h1><div class="sous-titre">Cette page est reliée à ta base commune (Google Sheet).</div>
+    <div class="section">Synchronisation</div>
+    <div class="carte ligne" style="justify-content:space-between"><span id="etat2">${etatSync.statut === 'erreur' ? '⚠️ ' + esc(etatSync.erreur) : '✅ Relié à la base'}</span>
+      <button class="b sec petit" onclick="synchroniser()">🔄 Synchroniser maintenant</button></div>
+    <div class="section">Agendas Google</div>
+    ${!ag ? '<div class="doux">Chargement…</div>' : ag.erreur ? `<div style="color:var(--danger)">${esc(ag.erreur)}</div>` :
+      ['tache', 'rappel', 'rdv'].map((k) => `<div class="carte bord" style="border-left-color:${TYPES[k].couleur};margin-bottom:10px">
+        <b>${TYPES[k].emoji} ${{ tache: 'Tâches', rappel: 'Rappels', rdv: 'Rendez-vous' }[k]}</b>
+        <div class="enveloppe" style="margin-top:8px">${ag.agendas.map((a) => `<button class="puce ${ag.choix[k] === a.id ? 'actif' : ''}"
+          style="${ag.choix[k] === a.id ? `background:${a.couleur};border-color:${a.couleur}` : ''}"
+          onclick="V.agendas.choix['${k}']='${a.id}';appeler('choisirAgendas',{agendas:V.agendas.choix});rendre()">${esc(a.nom)}</button>`).join('')}</div></div>`).join('')}
+    <div class="section">Cet ordinateur</div>
+    <button class="b disc" onclick="if(confirm('Déconnecter cette page de la base ?')){localStorage.removeItem(CLE_STOCK);location.reload()}">Déconnecter ce PC</button>`;
+}
+
+// ---------- Saisie (fenêtre) ----------
+const MODES = [['tache', '✅', 'Tâche', 'var(--tache)'], ['rappel', '⏰', 'Rappel', 'var(--rappel)'], ['rdv', '📅', 'RDV', 'var(--rdv)'], ['idee', '💡', 'Idée', 'var(--idee)'], ['liste', '🛒', 'Liste', 'var(--liste)']];
+const C = { mode: 'tache', texte: '', note: '', articles: '', ajoutes: 0 };
+function ouvrirCapture(mode) {
+  Object.assign(C, { mode, texte: '', note: '', articles: '', ajoutes: 0 });
+  V.fenetre = fenetreCapture;
+  rendre();
+  setTimeout(() => $('#capture-texte')?.focus());
+}
+function fenetreCapture() {
+  const estType = !!TYPES[C.mode];
+  const s = estType ? analyserTexte(C.texte) : null;
+  return `<div class="fenetre">
+    <div class="ligne" style="justify-content:space-between"><h1 style="font-size:22px">${{ tache: 'Nouvelle tâche', rappel: 'Nouveau rappel', rdv: 'Nouveau rendez-vous', idee: 'Nouvelle idée', liste: 'Nouvelle liste' }[C.mode]}</h1>
+      <button class="b disc" onclick="fermer()">✕</button></div>
+    <div class="modes">${MODES.map(([m, e, l, c]) => `<button class="mode ${C.mode === m ? 'actif' : ''}" style="${C.mode === m ? `background:${c}` : ''}"
+      onclick="C.texte=$('#capture-texte').value;C.mode='${m}';rendre();setTimeout(()=>$('#capture-texte').focus())"><div style="font-size:22px">${e}</div><span>${l}</span></button>`).join('')}</div>
+    <div class="carte pile" style="gap:8px">
+      <textarea class="champ" id="capture-texte" style="border:0;font-size:17px" placeholder="${C.mode === 'liste' ? 'Nom de la liste' : C.mode === 'idee' ? 'Ton idée…' : 'Ex. : appeler le garage jeudi 10h'}"
+        oninput="C.texte=this.value;const s=TYPES[C.mode]&&analyserTexte(this.value);$('#capture-date').innerHTML=s&&s.jour?'✨ Date repérée : <b>'+formatJour(s.jour)+(s.heure?' à '+s.heure:'')+'</b>':''"
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();validerCapture('${C.mode === 'idee' ? 'idees' : 'pile'}')}">${esc(C.texte)}</textarea>
+      ${C.mode === 'liste' ? `<textarea class="champ" id="capture-articles" placeholder="Articles, un par ligne (facultatif)"></textarea>`
+        : `<textarea class="champ" id="capture-note" placeholder="Détails (facultatif)"></textarea>`}
+    </div>
+    <div class="doux" id="capture-date">${s && s.jour ? `✨ Date repérée : <b>${formatJour(s.jour)}${s.heure ? ' à ' + s.heure : ''}</b>` : ''}</div>
+    ${estType ? `<div class="actions3">
+      <button class="b" onclick="validerCapture('planifier')">🗓️ Planifier<small>maintenant</small></button>
+      <button class="b sec" onclick="validerCapture('pile')">📥 Pile<small>plus tard</small></button>
+      <button class="b sec" onclick="validerCapture('idees')">💡 Idée<small>sans date</small></button></div>`
+      : C.mode === 'idee' ? `<button class="b" onclick="validerCapture('idees')">💡 Ranger dans la boîte à idées</button>`
+      : `<button class="b" onclick="validerCapture('liste')">🛒 Créer la liste</button>`}
+    ${C.ajoutes ? `<div class="bandeau vert">✓ ${C.ajoutes} ajouté(s) — tu peux en saisir un autre.</div>` : ''}
+  </div>`;
+}
+function validerCapture(ou) {
+  const texte = $('#capture-texte').value.trim();
+  if (!texte) { $('#capture-texte').focus(); toast("Écris d'abord quelque chose ✍️"); return; }
+  const note = $('#capture-note')?.value || '';
+  const type = TYPES[C.mode] ? C.mode : 'tache';
+  if (ou === 'liste') {
+    const l = creerListe(texte);
+    for (const ligne of ($('#capture-articles').value || '').split('\n')) if (ligne.trim()) ajouterArticle(l, ligne);
+    V.fenetre = null;
+    aller('listes', { listeUid: l.uid });
+    return;
+  }
+  const e = ajouterElement(type, texte, note, ou === 'idees' ? 'unjour' : 'inbox');
+  if (ou === 'planifier') { V.fenetre = null; aller('pile', { triUid: e.uid }); return; }
+  Object.assign(C, { texte: '', ajoutes: C.ajoutes + 1 });
+  rendre();
+  setTimeout(() => $('#capture-texte')?.focus());
+}
+
+// ---------- Fiche d'un pense-bête (fenêtre) ----------
+let ficheUid = null, ficheReplanif = false;
+function ouvrirFiche(u, replanif = false) {
+  ficheUid = u; ficheReplanif = replanif;
+  delete P[u];
+  V.fenetre = fenetreFiche;
+  rendre();
+}
+function fenetreFiche() {
+  const e = D.elements[ficheUid];
+  if (!e) return '';
+  const t = TYPES[e.type] || TYPES.tache;
+  const fait = e.statut === 'fait' && e.type !== 'rdv';
+  return `<div class="fenetre">
+    <div class="carte bord pile" style="border-left-color:${t.couleur};gap:8px">
+      <div class="ligne" style="justify-content:space-between"><b style="color:${t.couleur};font-size:13px">${t.emoji} ${t.libelle.toUpperCase()}${fait ? ' · ✓ FAIT' : ''}</b>
+        <button class="b disc petit" onclick="fermer()">✕</button></div>
+      <input class="champ" id="fiche-titre" style="border:0;padding:0;font-size:19px;font-weight:700" value="${esc(e.titre)}">
+      <textarea class="champ" id="fiche-note" style="border:0;padding:0" placeholder="Ajouter un détail…">${esc(e.note)}</textarea>
+      <div class="doux">📅 ${e.jour ? formatJour(depuisCle(e.jour)) : '—'}${e.heure ? ' à ' + e.heure : ''}${e.repetition ? ' · 🔁 ' + REPETITIONS[e.repetition].toLowerCase() : ''}</div>
+      <button class="b petit" onclick="modifierEl(D.elements['${e.uid}'],{titre:$('#fiche-titre').value.trim()||D.elements['${e.uid}'].titre,note:$('#fiche-note').value.trim()});toast('Enregistré ✓')">Enregistrer les modifications</button>
+    </div>
+    ${ficheReplanif ? panneauPlanif(e, 'fiche') : `<button class="b" onclick="ficheReplanif=true;rendre()">↪ Replanifier</button>`}
+    ${e.repetition && ficheReplanif ? '<div class="doux">🔁 Élément répété : le changement s\'applique à toute la série.</div>' : ''}
+    <div class="section">Ou bien</div>
+    <div class="enveloppe">
+      ${!fait && e.type !== 'rdv' ? `<button class="b succes petit" onclick="modifierEl(D.elements['${e.uid}'],{statut:'fait'});fermer()">✔ Fait</button>` : ''}
+      <button class="b sec petit" onclick="retirerEl(D.elements['${e.uid}'],'inbox');fermer()">📥 Pile</button>
+      <button class="b sec petit" onclick="retirerEl(D.elements['${e.uid}'],'unjour');fermer()">💡 Idées</button>
+      <button class="b sec petit" onclick="ouvrirListeDe('${e.uid}')">🛒 ${listesDe(e.uid).length ? 'Voir la liste' : '+ Liste'}</button>
+      <button class="b danger petit" onclick="if(confirm('Supprimer de l\\'agenda ?')){modifierEl(D.elements['${e.uid}'],{statut:'abandonne'});fermer()}">🗑 Supprimer</button>
+    </div>
+  </div>`;
+}
+function fermer() {
+  V.fenetre = null;
+  rendre();
+}
+
+// ---------- Démarrage ----------
+charger();
+rendre();
+synchroniser();
+setInterval(synchroniser, 60000); // récupère régulièrement ce qui a été fait sur le téléphone
+window.addEventListener('focus', () => synchroniser());
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && V.fenetre) fermer();
+  if (ev.key === 'n' && !V.fenetre && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && D.conf) { ev.preventDefault(); ouvrirCapture('tache'); }
+});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

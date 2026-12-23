@@ -13,7 +13,7 @@ import { cleJour, depuisCle, lireHeure, plusJours } from './dates';
 import * as cal from './calendar';
 import { Element, infoType } from './types';
 import { majWidget } from './widget';
-import { attendreFond } from './fond';
+import * as sync from './sync';
 
 const CANAL = 'pensebete';
 const ID_TRI = 'rappel-tri';
@@ -26,7 +26,7 @@ export const HEURE_SOIR = 19; // relance du soir (« Je la fais aujourd'hui »)
 TaskManager.defineTask<Notifications.NotificationTaskPayload>(TACHE_FOND, async ({ data }) => {
   if (data && 'actionIdentifier' in data) {
     await traiterReponse(data as Notifications.NotificationResponse);
-    await attendreFond(); // l'appli est fermée : on attend que l'agenda soit bien mis à jour
+    await sync.synchroniser(); // l'appli est fermée : on envoie tout de suite le changement à la base
   }
 });
 
@@ -144,6 +144,30 @@ export async function programmerNotif(el: Element, p: cal.Planif) {
 function annuler(idents: string[]) {
   return Promise.all(idents.map((i) => Notifications.cancelScheduledNotificationAsync(i).catch(() => {})));
 }
+
+/**
+ * Reprogramme les notifications de tous les pense-bêtes planifiés (après une synchro :
+ * éléments ajoutés, déplacés ou supprimés depuis le PC). Les relances ponctuelles (soir / report) sont gardées.
+ */
+export async function reprogrammerTout() {
+  try {
+    const prevues = await Notifications.getAllScheduledNotificationsAsync();
+    await annuler(prevues.map((n) => n.identifier).filter((i) => /^el-\d+$/.test(i)));
+    for (const el of db.planifies()) {
+      if (el.statut !== 'planifie') continue;
+      const p = cal.planifActuelle(el);
+      if (p) await programmerNotif(el, p);
+    }
+  } catch {
+    /* ignoré */
+  }
+}
+
+// Après chaque synchro qui a reçu des changements : notifications, rappel du tri et widget à jour
+sync.siRecu(async () => {
+  await reprogrammerTout();
+  await majRappelTri();
+});
 
 export async function annulerNotif(id: number) {
   await annuler([`el-${id}`, `el-${id}-report`, `el-${id}-soir`, `tache-${id}`]);

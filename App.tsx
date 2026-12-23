@@ -5,7 +5,6 @@ import { clearSharedPayloads, getSharedPayloads, useIncomingShare } from 'expo-s
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Linking, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import * as cal from './src/calendar';
 import * as db from './src/db';
 import { cleJour } from './src/dates';
 import Agenda from './src/ecrans/Agenda';
@@ -19,6 +18,7 @@ import TacheDuJour from './src/ecrans/TacheDuJour';
 import Tri from './src/ecrans/Tri';
 import UnJour from './src/ecrans/UnJour';
 import { Ecran } from './src/navigation';
+import * as sync from './src/sync';
 import { configurerNotifications, majRappelTri, traiterReponse } from './src/notifications';
 import { S } from './src/theme';
 import { TYPES, TypeAjout } from './src/types';
@@ -32,10 +32,15 @@ function ecranTri(): Ecran {
   return ids.length ? { nom: 'tri', ids } : { nom: 'agenda' };
 }
 
-/** Liens du widget : pensebete://capture?type=rappel, pensebete://tri */
+/** Liens du widget (pensebete://capture?type=rappel, pensebete://tri) et de la page de connexion (pensebete://connexion?…) */
 function ecranDepuisLien(url: string | null): Ecran | null {
   if (!url || !url.startsWith('pensebete://')) return null;
   const chemin = url.replace('pensebete://', '');
+  if (chemin.startsWith('connexion')) {
+    if (!sync.configurerDepuisLien(url)) return null;
+    sync.synchroniser();
+    return { nom: 'reglages', connecte: true };
+  }
   if (chemin.startsWith('tri')) return ecranTri();
   if (chemin.startsWith('capture')) {
     const type = /type=(\w+)/.exec(chemin)?.[1];
@@ -94,22 +99,10 @@ export default function App() {
 
   const demarrer = useCallback(async () => {
     setEcran({ nom: 'demarrage' });
-    if (!(await cal.demanderPermission())) {
-      setEcran({ nom: 'permission' });
-      return;
-    }
     await configurerNotifications();
-    if (!cal.agendasOk()) {
-      setEcran({ nom: 'reglages', premier: true });
-      return;
-    }
-    const auj = cleJour(new Date());
-    db.archiverPasses(auj);
-    // Prend en compte ce qui a été modifié directement dans Google Calendar
-    await Promise.all(db.enRetard(auj).map((el) => cal.synchroniser(el).catch(() => {})));
-    majRappelTri(); // sans attendre
+    sync.activerSyncArrierePlan();
 
-    // Ouverture par le widget, un partage ou une notification : on y va directement
+    // Ouverture par le widget, un partage, une notification ou le lien de connexion : on y va directement
     let direct = ecranDepuisPartage();
     if (!direct && !lienInitialTraite.current) {
       lienInitialTraite.current = true;
@@ -119,6 +112,19 @@ export default function App() {
       direct = ecranDepuisNotif(Notifications.getLastNotificationResponse());
       Notifications.clearLastNotificationResponse();
     }
+
+    // Pas encore relié à la base commune : écran de connexion (sauf si « plus tard »)
+    if (!direct && !sync.estConfiguree() && !db.reglage('connexion_plus_tard')) {
+      setEcran({ nom: 'reglages', premier: true });
+      return;
+    }
+
+    // Récupère les changements faits ailleurs (PC), sans attendre plus de 4 s
+    await Promise.race([sync.synchroniser(), new Promise((ok) => setTimeout(ok, 4000))]);
+    const auj = cleJour(new Date());
+    db.archiverPasses(auj);
+    majRappelTri(); // sans attendre
+
     if (imposer(direct)) return;
     // Un lien (widget, partage, notification) est arrivé pendant le démarrage : on y retourne
     if (Date.now() - ecranImposeLe.current < 5000 && dernierImpose.current) {
@@ -159,6 +165,7 @@ export default function App() {
   useEffect(() => {
     const abo = AppState.addEventListener('change', (etat) => {
       if (etat === 'background') quitteLe.current = Date.now();
+      if (etat === 'active') sync.synchroniser(); // récupère ce qui a été fait sur le PC
       if (etat === 'active' && quitteLe.current && Date.now() - quitteLe.current > ABSENCE_MAX_MS) {
         quitteLe.current = null;
         // Retour via un bouton du widget / un partage : on ne refait pas le parcours d'ouverture
@@ -172,7 +179,7 @@ export default function App() {
   // Bouton retour Android
   useEffect(() => {
     const abo = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (['agenda', 'demarrage', 'permission'].includes(ecran.nom) || (ecran.nom === 'reglages' && ecran.premier)) return false;
+      if (['agenda', 'demarrage'].includes(ecran.nom) || (ecran.nom === 'reglages' && ecran.premier)) return false;
       if (ecran.nom === 'liste') setEcran(ecran.retour ?? { nom: 'listes' });
       else setEcran({ nom: 'agenda' });
       return true;
@@ -185,20 +192,15 @@ export default function App() {
     case 'demarrage':
       contenu = <Chargement />;
       break;
-    case 'permission':
-      contenu = (
-        <View style={[S.contenu, { flex: 1, justifyContent: 'center' }]}>
-          <Text style={[S.titre, { textAlign: 'center' }]}>Accès à l'agenda nécessaire</Text>
-          <Text style={[S.texte, { textAlign: 'center' }]}>
-            Pense-bête a besoin d'accéder à ton agenda pour y placer tes tâches, rappels et rendez-vous.
-          </Text>
-          <Bouton titre="Réessayer" onPress={demarrer} />
-          <Bouton titre="Ouvrir les paramètres" variante="secondaire" onPress={() => Linking.openSettings()} />
-        </View>
-      );
-      break;
     case 'reglages':
-      contenu = <Reglages premier={ecran.premier} onTermine={ecran.premier ? demarrer : () => setEcran({ nom: 'agenda' })} />;
+      contenu = (
+        <Reglages
+          key={`${ecran.premier}-${ecran.connecte}`}
+          premier={ecran.premier}
+          connecte={ecran.connecte}
+          onTermine={ecran.premier ? demarrer : () => setEcran({ nom: 'agenda' })}
+        />
+      );
       break;
     case 'retard':
       contenu = (

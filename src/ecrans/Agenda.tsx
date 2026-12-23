@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import * as cal from '../calendar';
 import * as db from '../db';
-import { fondEnCours, quandFondTermine } from '../fond';
+import * as sync from '../sync';
 import { cleJour, debutJour, plusJours } from '../dates';
 import { Aller } from '../navigation';
 import { C, OMBRE, S } from '../theme';
@@ -43,7 +43,8 @@ export default function Agenda({ aller }: { aller: Aller }) {
   const nbIdees = db.compter('unjour');
   const nbListes = db.listes().length;
   const loupes = db.enRetard(cleJour(auj));
-  const idsLoupes = new Set(loupes.map((e) => e.eventId).filter(Boolean));
+  const idsLoupes = new Set(loupes.map((e) => e.id));
+  const [etatSync, setEtatSync] = useState(sync.etatSync());
 
   const jours = Array.from({ length: NB_JOURS }, (_, i) => plusJours(debut, i));
   const fenetreParDefaut = cleJour(debut) === cleJour(plusJours(auj, -1));
@@ -63,7 +64,16 @@ export default function Agenda({ aller }: { aller: Aller }) {
   useEffect(() => {
     charger();
     // Des modifications partent encore vers l'agenda : on rafraîchit dès qu'elles sont faites
-    return fondEnCours() ? quandFondTermine(() => charger()) : undefined;
+    // Après chaque synchro (changements venus du PC), on rafraîchit l'affichage
+    let precedent = sync.etatSync().statut;
+    return sync.suivreSync((e) => {
+      setEtatSync(e);
+      if (precedent === 'en-cours' && e.statut !== 'en-cours') {
+        setVersion((v) => v + 1);
+        charger();
+      }
+      precedent = e.statut;
+    });
   }, [charger]);
 
   // Regroupe par jour
@@ -99,6 +109,14 @@ export default function Agenda({ aller }: { aller: Aller }) {
             <Text style={{ fontSize: 15, color: C.doux, marginTop: 2 }}>
               {JOURS_LONGS[auj.getDay()]} {auj.getDate()} {MOIS[auj.getMonth()]}
             </Text>
+            {etatSync.statut === 'erreur' && (
+              <Text style={{ fontSize: 12, color: C.danger, marginTop: 2 }}>⚠️ Hors ligne — tes changements partiront plus tard</Text>
+            )}
+            {etatSync.statut === 'non-configure' && (
+              <Text style={{ fontSize: 12, color: C.doux, marginTop: 2 }} onPress={() => aller({ nom: 'reglages' })}>
+                🔗 Non relié au PC — Réglages
+              </Text>
+            )}
           </View>
           <Pressable onPress={() => aller({ nom: 'reglages' })} hitSlop={12} style={{ padding: 6 }}>
             <Text style={{ fontSize: 22 }}>⚙️</Text>
@@ -235,16 +253,15 @@ export default function Agenda({ aller }: { aller: Aller }) {
                 <View style={{ gap: 8 }}>
                   {liste.map((e) => {
                     const fait = e.titre.startsWith('✅');
-                    const loupe = !fait && idsLoupes.has(e.evt.id);
+                    const loupe = !fait && idsLoupes.has(e.elementId);
                     const titre = fait ? e.titre.replace(/^✅\s*/, '') : e.titre;
                     return (
                       <Pressable
                         key={e.id}
                         onPress={() => {
                           // Pense-bête → fiche (modifier, replanifier…) ; autre événement → Google Agenda
-                          const el = db.elementParEventId(e.evt.id);
+                          const el = db.lire(e.elementId);
                           if (el) setFiche({ el, evt: e });
-                          else cal.ouvrirEvenement(e);
                         }}
                         style={({ pressed }) => ({
                           flexDirection: 'row',
@@ -300,10 +317,7 @@ export default function Agenda({ aller }: { aller: Aller }) {
             setVersion((v) => v + 1);
             charger();
             // Rechargement une fois l'agenda réellement mis à jour en arrière-plan
-            const desabonner = quandFondTermine(() => {
-              desabonner();
-              charger();
-            });
+            sync.synchroniser();
           }
         }}
       />

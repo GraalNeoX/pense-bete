@@ -4,8 +4,7 @@ export type ModeCapture = TypeAjout | 'idee' | 'liste';
 
 export type Ecran =
   | { nom: 'demarrage' }
-  | { nom: 'permission' }
-  | { nom: 'reglages'; premier?: boolean }
+  | { nom: 'reglages'; premier?: boolean; connecte?: boolean }
   | { nom: 'retard'; depuisAccueil?: boolean }
   | { nom: 'question' }
   | { nom: 'tri'; ids: number[] }
