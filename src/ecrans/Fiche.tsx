@@ -82,7 +82,7 @@ export default function Fiche({
   }
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={() => fermer()}>
+    <Modal visible transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => fermer()}>
       <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' }} onPress={() => fermer()} />
       <View
         style={{

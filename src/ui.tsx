@@ -1,6 +1,7 @@
 // Composants d'interface communs (même style dans tous les écrans)
-import React from 'react';
-import { ActivityIndicator, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Keyboard, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { choixRapides } from './dates';
 import { choisirDate } from './pickers';
 import { C, OMBRE, S } from './theme';
@@ -169,12 +170,26 @@ export function Vide({ emoji, titre, texte }: { emoji: string; titre: string; te
   );
 }
 
-/** Barre d'actions fixée en bas de l'écran : icône au-dessus, texte en dessous, même taille pour tous */
+/**
+ * Barre d'actions fixée en bas de l'écran : icône au-dessus, texte en dessous, même taille pour tous.
+ * Elle réserve elle-même la place de la barre de navigation d'Android (boutons ou gestes).
+ */
 export function BarreBas({
   actions,
 }: {
   actions: { emoji: string; libelle: string; onPress: () => void; danger?: boolean; accent?: boolean; desactive?: boolean }[];
 }) {
+  const marges = useSafeAreaInsets();
+  // Clavier ouvert : la barre se colle au clavier (la barre de navigation est alors cachée dessous)
+  const [clavier, setClavier] = useState(false);
+  useEffect(() => {
+    const a = Keyboard.addListener('keyboardDidShow', () => setClavier(true));
+    const b = Keyboard.addListener('keyboardDidHide', () => setClavier(false));
+    return () => {
+      a.remove();
+      b.remove();
+    };
+  }, []);
   return (
     <View
       style={{
@@ -182,7 +197,7 @@ export function BarreBas({
         gap: 6,
         paddingHorizontal: 10,
         paddingTop: 8,
-        paddingBottom: 10,
+        paddingBottom: 10 + (clavier ? 0 : marges.bottom),
         backgroundColor: C.carte,
         borderTopWidth: 1,
         borderTopColor: C.bordure,

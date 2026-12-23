@@ -247,7 +247,8 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={S.ecran} edges={['top', 'bottom']}>
+      {/* Les écrans avec une barre d'actions en bas gèrent eux-mêmes la zone de navigation d'Android */}
+      <SafeAreaView style={S.ecran} edges={['tri', 'capture', 'liste'].includes(ecran.nom) ? ['top'] : ['top', 'bottom']}>
         <StatusBar style="dark" />
         {contenu}
       </SafeAreaView>
