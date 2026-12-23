@@ -223,6 +223,20 @@ export async function retirerDeLAgenda(el: Element, statut: 'inbox' | 'unjour') 
   });
 }
 
+/** Change le titre / le détail : immédiat dans l'appli, puis dans l'agenda en arrière-plan */
+export async function renommer(el: Element, titre: string, note: string) {
+  const t = titre.trim() || el.titre;
+  db.modifier(el.id, { titre: t, note: note.trim() });
+  enFond('Modification dans l’agenda', async () => {
+    const frais = db.lire(el.id);
+    if (!frais) return;
+    const evt = await evenement(frais);
+    if (!evt) return;
+    const fait = evt.title.startsWith('✅');
+    await evt.update({ title: fait ? `✅ ${t}` : t, notes: notesPour(frais) });
+  });
+}
+
 export async function abandonner(el: Element) {
   db.modifier(el.id, { statut: 'abandonne' });
   enFond('Suppression dans l’agenda', async () => {

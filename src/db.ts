@@ -104,6 +104,11 @@ export function elementsRattachables(): Element[] {
   );
 }
 
+/** Élément Pense-bête correspondant à un événement de l'agenda (null si l'événement a été créé ailleurs) */
+export function elementParEventId(eventId: string): Element | null {
+  return db.getFirstSync<Element>('SELECT * FROM elements WHERE eventId = ? ORDER BY id DESC', eventId);
+}
+
 export function modifier(id: number, champs: Partial<Omit<Element, 'id'>>) {
   const cles = Object.keys(champs) as (keyof typeof champs)[];
   if (cles.length === 0) return;

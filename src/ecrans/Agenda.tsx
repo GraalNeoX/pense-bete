@@ -7,7 +7,8 @@ import { fondEnCours, quandFondTermine } from '../fond';
 import { cleJour, debutJour, plusJours } from '../dates';
 import { Aller } from '../navigation';
 import { C, OMBRE, S } from '../theme';
-import { CleAgenda } from '../types';
+import { CleAgenda, Element } from '../types';
+import Fiche from './Fiche';
 
 const NB_JOURS = 8; // hier + aujourd'hui + 6 jours
 const JOURS_COURTS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
@@ -35,6 +36,8 @@ export default function Agenda({ aller }: { aller: Aller }) {
   const defilement = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const positions = useRef<Record<string, number>>({});
   const yListe = useRef(0);
+  const [fiche, setFiche] = useState<{ el: Element; evt: cal.EvenementAffiche } | null>(null);
+  const [, setVersion] = useState(0); // force le recalcul des compteurs après une action
 
   const nbPile = db.compter('inbox');
   const nbIdees = db.compter('unjour');
@@ -237,7 +240,12 @@ export default function Agenda({ aller }: { aller: Aller }) {
                     return (
                       <Pressable
                         key={e.id}
-                        onPress={() => (loupe ? aller({ nom: 'retard', depuisAccueil: true }) : cal.ouvrirEvenement(e))}
+                        onPress={() => {
+                          // Pense-bête → fiche (modifier, replanifier…) ; autre événement → Google Agenda
+                          const el = db.elementParEventId(e.evt.id);
+                          if (el) setFiche({ el, evt: e });
+                          else cal.ouvrirEvenement(e);
+                        }}
                         style={({ pressed }) => ({
                           flexDirection: 'row',
                           alignItems: 'center',
@@ -281,6 +289,24 @@ export default function Agenda({ aller }: { aller: Aller }) {
           <Text style={{ color: C.doux, fontSize: 14 }}>📅 Ouvrir Google Agenda</Text>
         </Pressable>
       </ScrollView>
+
+      <Fiche
+        element={fiche?.el ?? null}
+        evenement={fiche?.evt ?? null}
+        aller={aller}
+        onFermer={(modifie) => {
+          setFiche(null);
+          if (modifie) {
+            setVersion((v) => v + 1);
+            charger();
+            // Rechargement une fois l'agenda réellement mis à jour en arrière-plan
+            const desabonner = quandFondTermine(() => {
+              desabonner();
+              charger();
+            });
+          }
+        }}
+      />
 
       {/* Bouton d'ajout */}
       <Pressable
