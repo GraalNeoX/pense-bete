@@ -7,7 +7,7 @@ import { Aller, ModeCapture } from '../navigation';
 import { majRappelTri } from '../notifications';
 import { C, OMBRE, S } from '../theme';
 import { TYPES, TypeAjout } from '../types';
-import { Bouton, EnTete, Section } from '../ui';
+import { BarreBas, EnTete } from '../ui';
 
 const MODES: { mode: ModeCapture; emoji: string; libelle: string; couleur: string }[] = [
   { mode: 'tache', emoji: TYPES.tache.emoji, libelle: 'Tâche', couleur: TYPES.tache.couleur },
@@ -190,27 +190,8 @@ export default function Capture({
           </View>
         )}
 
-        {/* Actions selon le mode */}
-        {estType && (
-          <Section titre="Et ensuite ?">
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Bouton titre="🗓️ Planifier" sousTitre="maintenant" onPress={planifierMaintenant} style={{ flex: 1 }} />
-              <Bouton titre="📥 Pile" sousTitre="plus tard" variante="secondaire" onPress={() => ranger('pile')} style={{ flex: 1 }} />
-              <Bouton titre="💡 Idée" sousTitre="sans date" variante="secondaire" onPress={() => ranger('idees')} style={{ flex: 1 }} />
-            </View>
-          </Section>
-        )}
-        {mode === 'idee' && (
-          <View style={{ gap: 8 }}>
-            <Bouton titre="💡 Ranger dans la boîte à idées" onPress={() => ranger('idees')} />
-            <Bouton titre="📥 Plutôt dans la pile à planifier" variante="discret" petit onPress={() => ranger('pile')} />
-          </View>
-        )}
         {mode === 'liste' && (
-          <View style={{ gap: 6 }}>
-            <Bouton titre="🛒 Créer la liste" onPress={creerListe} />
-            <Text style={[S.doux, { textAlign: 'center' }]}>Tu pourras ensuite ajouter des articles et la rattacher à une tâche.</Text>
-          </View>
+          <Text style={[S.doux, { textAlign: 'center' }]}>Tu pourras ensuite ajouter des articles et la rattacher à une tâche.</Text>
         )}
 
         {ajoutes.pile + ajoutes.idees > 0 && (
@@ -225,6 +206,24 @@ export default function Capture({
           </View>
         )}
       </ScrollView>
+
+      {/* Actions : barre fixe en bas, toujours visible au-dessus du clavier */}
+      <BarreBas
+        actions={
+          estType
+            ? [
+                { emoji: '🗓️', libelle: 'Planifier', onPress: planifierMaintenant, accent: true },
+                { emoji: '📥', libelle: 'Pile (plus tard)', onPress: () => ranger('pile') },
+                { emoji: '💡', libelle: 'Idée', onPress: () => ranger('idees') },
+              ]
+            : mode === 'idee'
+              ? [
+                  { emoji: '💡', libelle: 'Ranger dans les idées', onPress: () => ranger('idees'), accent: true },
+                  { emoji: '📥', libelle: 'Plutôt dans la pile', onPress: () => ranger('pile') },
+                ]
+              : [{ emoji: '🛒', libelle: 'Créer la liste', onPress: creerListe, accent: true }]
+        }
+      />
     </KeyboardAvoidingView>
   );
 }

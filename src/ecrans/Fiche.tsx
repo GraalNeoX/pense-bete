@@ -8,7 +8,7 @@ import { Aller } from '../navigation';
 import { choisirHeure } from '../pickers';
 import { C, S } from '../theme';
 import { Element, infoType, LIBELLES_REPETITION } from '../types';
-import { Bouton, ChoixJour, Puce, Section } from '../ui';
+import { BarreBas, Bouton, ChoixJour, Puce, Section } from '../ui';
 
 export default function Fiche({
   element,
@@ -149,21 +149,6 @@ export default function Fiche({
             </View>
           )}
 
-          {/* Autres actions */}
-          <Section titre="Ou bien">
-            <View style={[S.ligne, { gap: 6 }]}>
-              {!fait && el.type !== 'rdv' && (
-                <Bouton titre="✔ Fait" variante="succes" petit onPress={() => action(() => cal.marquerFait(el))} style={{ flex: 1 }} />
-              )}
-              <Bouton titre="📥 Pile" variante="secondaire" petit onPress={() => action(() => cal.retirerDeLAgenda(el, 'inbox'))} style={{ flex: 1 }} />
-              <Bouton titre="💡 Idées" variante="secondaire" petit onPress={() => action(() => cal.retirerDeLAgenda(el, 'unjour'))} style={{ flex: 1 }} />
-            </View>
-            <View style={[S.ligne, { gap: 6 }]}>
-              <Bouton titre={nbListes ? '🛒 Voir la liste' : '🛒 + Liste'} variante="secondaire" petit onPress={ouvrirListe} style={{ flex: 1 }} />
-              <Bouton titre="🗑 Supprimer" variante="danger" petit onPress={supprimer} style={{ flex: 1 }} />
-            </View>
-          </Section>
-
           {evenement && (
             <Bouton
               titre="📅 Ouvrir dans Google Agenda"
@@ -176,6 +161,15 @@ export default function Fiche({
             />
           )}
         </ScrollView>
+        <BarreBas
+          actions={[
+            ...(!fait && el.type !== 'rdv' ? [{ emoji: '✔️', libelle: 'Fait', onPress: () => action(() => cal.marquerFait(el)) }] : []),
+            { emoji: '📥', libelle: 'Pile', onPress: () => action(() => cal.retirerDeLAgenda(el, 'inbox')) },
+            { emoji: '💡', libelle: 'Idées', onPress: () => action(() => cal.retirerDeLAgenda(el, 'unjour')) },
+            { emoji: '🛒', libelle: nbListes ? 'Liste ✓' : 'Liste', onPress: ouvrirListe },
+            { emoji: '🗑️', libelle: 'Supprimer', onPress: supprimer, danger: true },
+          ]}
+        />
       </View>
     </Modal>
   );

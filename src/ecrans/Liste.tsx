@@ -7,7 +7,7 @@ import { depuisCle, formatJour } from '../dates';
 import { Aller, Ecran } from '../navigation';
 import { C, S } from '../theme';
 import { infoType } from '../types';
-import { Bouton, EnTete, Progression, Section } from '../ui';
+import { BarreBas, Bouton, EnTete, Progression, Section } from '../ui';
 
 const TURQUOISE = '#00838F';
 
@@ -19,6 +19,7 @@ export default function Liste({ id, retour, aller }: { id: number; retour?: Ecra
   const [nouveau, setNouveau] = useState('');
   const [choixRattachement, setChoixRattachement] = useState(false);
   const champ = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const defilement = useRef<React.ComponentRef<typeof ScrollView>>(null);
   // Éléments dont la description Google doit être mise à jour en quittant l'écran
   const aMettreAJour = useRef(new Set<number>());
 
@@ -80,13 +81,8 @@ export default function Liste({ id, retour, aller }: { id: number; retour?: Ecra
         titre="Liste"
         sousTitre={articles.length ? `${coches}/${articles.length} cochés` : undefined}
         retour={sortir}
-        droite={
-          <Pressable onPress={supprimerListe} hitSlop={10} style={{ padding: 6 }}>
-            <Text style={{ fontSize: 20 }}>🗑</Text>
-          </Pressable>
-        }
       />
-      <ScrollView contentContainerStyle={S.contenu} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={defilement} contentContainerStyle={S.contenu} keyboardShouldPersistTaps="handled">
         {/* Nom + progression */}
         <View style={[S.carte, { borderLeftWidth: 5, borderLeftColor: TURQUOISE, gap: 10 }]}>
           <TextInput
@@ -194,8 +190,21 @@ export default function Liste({ id, retour, aller }: { id: number; retour?: Ecra
           </View>
         </Section>
 
-        <Bouton titre="🗑 Supprimer la liste" variante="danger" onPress={supprimerListe} />
       </ScrollView>
+      <BarreBas
+        actions={[
+          { emoji: '➕', libelle: 'Article', onPress: () => champ.current?.focus() },
+          {
+            emoji: '🔗',
+            libelle: element ? 'Rattachée ✓' : 'Rattacher',
+            onPress: () => {
+              setChoixRattachement((v) => !v);
+              setTimeout(() => defilement.current?.scrollToEnd({ animated: true }), 50);
+            },
+          },
+          { emoji: '🗑️', libelle: 'Supprimer', onPress: supprimerListe, danger: true },
+        ]}
+      />
     </View>
   );
 }

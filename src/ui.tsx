@@ -173,7 +173,7 @@ export function Vide({ emoji, titre, texte }: { emoji: string; titre: string; te
 export function BarreBas({
   actions,
 }: {
-  actions: { emoji: string; libelle: string; onPress: () => void; danger?: boolean; desactive?: boolean }[];
+  actions: { emoji: string; libelle: string; onPress: () => void; danger?: boolean; accent?: boolean; desactive?: boolean }[];
 }) {
   return (
     <View
@@ -201,12 +201,13 @@ export function BarreBas({
             justifyContent: 'center',
             paddingVertical: 8,
             borderRadius: 12,
-            backgroundColor: pressed ? (a.danger ? C.dangerClair : C.primaireClair) : 'transparent',
+            backgroundColor: a.accent ? C.primaire : pressed ? (a.danger ? C.dangerClair : C.primaireClair) : 'transparent',
+            transform: [{ scale: pressed ? 0.97 : 1 }],
             opacity: a.desactive ? 0.4 : 1,
           })}
         >
           <Text style={{ fontSize: 22 }}>{a.emoji}</Text>
-          <Text style={{ fontSize: 12, fontWeight: '700', marginTop: 2, color: a.danger ? C.danger : C.primaire }}>{a.libelle}</Text>
+          <Text style={{ fontSize: 12, fontWeight: '700', marginTop: 2, color: a.accent ? '#fff' : a.danger ? C.danger : C.primaire }}>{a.libelle}</Text>
         </Pressable>
       ))}
     </View>
