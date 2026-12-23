@@ -57,10 +57,27 @@ function installer() {
   Logger.log('Installation terminée. Étape suivante : Déployer > Nouveau déploiement > Application Web.');
 }
 
+/**
+ * Adresse publique de l'application web (se termine par /exec).
+ * Google renvoie parfois l'adresse de test (/dev), utilisable seulement par toi une fois connecté :
+ * on prend donc en priorité l'adresse enregistrée dans l'onglet Reglages (ligne « url_application »).
+ */
+function urlApplication_() {
+  var enregistree = lireReglages_().url_application;
+  if (enregistree) return String(enregistree).trim();
+  return ScriptApp.getService().getUrl();
+}
+
 /** À lancer après le déploiement : écrit les liens de connexion dans l'onglet « Connexion » */
 function liensDeConnexion() {
-  var url = ScriptApp.getService().getUrl();
+  var url = urlApplication_();
   if (!url) throw new Error("Déploie d'abord le script en application Web, puis relance cette fonction.");
+  if (/\/dev$/.test(url)) {
+    throw new Error(
+      "L'adresse trouvée est celle de test (/dev). Copie l'adresse de l'application Web (Déployer > Gérer les déploiements, elle se termine par /exec) " +
+        "et colle-la dans l'onglet Reglages, colonne valeur, sur une ligne dont la clé est url_application. Puis relance liensDeConnexion."
+    );
+  }
   var cle = PropertiesService.getScriptProperties().getProperty('CLE');
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var f = ss.getSheetByName('Connexion') || ss.insertSheet('Connexion', 0);
@@ -73,6 +90,15 @@ function liensDeConnexion() {
   Logger.log('Lien de connexion : ' + lien);
 }
 
+/**
+ * Change la clé secrète (si le lien de connexion a été partagé par erreur).
+ * Ensuite : relancer liensDeConnexion, puis reconnecter le téléphone et le PC avec le nouveau lien.
+ */
+function nouvelleCle() {
+  PropertiesService.getScriptProperties().setProperty('CLE', Utilities.getUuid().replace(/-/g, ''));
+  Logger.log('Nouvelle clé créée. Relance maintenant liensDeConnexion, puis reconnecte le téléphone et le PC.');
+}
+
 // ----------------------------------------------------------------------------------------------
 // Point d'entrée web
 // ----------------------------------------------------------------------------------------------
@@ -83,7 +109,7 @@ function doGet(e) {
   if (p.page !== 'connexion' || p.cle !== PropertiesService.getScriptProperties().getProperty('CLE')) {
     return HtmlService.createHtmlOutput('<p style="font-family:sans-serif">Pense-bête : accès refusé.</p>');
   }
-  var url = ScriptApp.getService().getUrl();
+  var url = urlApplication_();
   var params = 'url=' + encodeURIComponent(url) + '&cle=' + encodeURIComponent(p.cle);
   var lienTel = 'pensebete://connexion?' + params;
   var lienPc = 'https://graalneox.github.io/pense-bete/#' + params;
