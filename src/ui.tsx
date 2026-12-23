@@ -169,6 +169,50 @@ export function Vide({ emoji, titre, texte }: { emoji: string; titre: string; te
   );
 }
 
+/** Barre d'actions fixée en bas de l'écran : icône au-dessus, texte en dessous, même taille pour tous */
+export function BarreBas({
+  actions,
+}: {
+  actions: { emoji: string; libelle: string; onPress: () => void; danger?: boolean; desactive?: boolean }[];
+}) {
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        gap: 6,
+        paddingHorizontal: 10,
+        paddingTop: 8,
+        paddingBottom: 10,
+        backgroundColor: C.carte,
+        borderTopWidth: 1,
+        borderTopColor: C.bordure,
+        ...OMBRE,
+        elevation: 8,
+      }}
+    >
+      {actions.map((a) => (
+        <Pressable
+          key={a.libelle}
+          onPress={a.onPress}
+          disabled={a.desactive}
+          style={({ pressed }) => ({
+            flex: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingVertical: 8,
+            borderRadius: 12,
+            backgroundColor: pressed ? (a.danger ? C.dangerClair : C.primaireClair) : 'transparent',
+            opacity: a.desactive ? 0.4 : 1,
+          })}
+        >
+          <Text style={{ fontSize: 22 }}>{a.emoji}</Text>
+          <Text style={{ fontSize: 12, fontWeight: '700', marginTop: 2, color: a.danger ? C.danger : C.primaire }}>{a.libelle}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 /** Choix du jour : Aujourd'hui / Demain / Après-demain / Ce week-end / Sem. prochaine / Date… */
 export function ChoixJour({ onJour }: { onJour: (d: Date) => void }) {
   const choix = choixRapides();

@@ -9,7 +9,7 @@ import { majRappelTri } from '../notifications';
 import { choisirHeure } from '../pickers';
 import { C, S } from '../theme';
 import { Element, infoType, LIBELLES_REPETITION, ORDRE_TYPES, Repetition, TYPES, TypeAjout } from '../types';
-import { Bouton, ChoixJour, EnTete, Progression, Puce, Section } from '../ui';
+import { BarreBas, Bouton, ChoixJour, EnTete, Progression, Puce, Section } from '../ui';
 
 const DUREES = [
   { libelle: '30 min', min: 30 },
@@ -243,15 +243,17 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
         </Section>
 
         {/* Autres choix */}
-        <Section titre="Ou bien">
-          <View style={[S.ligne, { gap: 6 }]}>
-            <Bouton titre="💡 Idées" variante="secondaire" petit onPress={() => action('unjour')} style={{ flex: 1 }} />
-            <Bouton titre="✔ Fait" variante="secondaire" petit onPress={() => action('fait')} style={{ flex: 1 }} />
-            <Bouton titre="⏭ Passer" variante="secondaire" petit onPress={() => setIndex((i) => i + 1)} style={{ flex: 1 }} />
-            <Bouton titre="🗑" variante="danger" petit onPress={supprimer} style={{ flex: 0.6 }} />
-          </View>
-        </Section>
       </ScrollView>
+
+      {/* Autres choix : barre fixe en bas de l'écran */}
+      <BarreBas
+        actions={[
+          { emoji: '💡', libelle: 'Idées', onPress: () => action('unjour') },
+          { emoji: '✔️', libelle: 'Fait', onPress: () => action('fait') },
+          { emoji: '⏭️', libelle: 'Passer', onPress: () => setIndex((i) => i + 1) },
+          { emoji: '🗑️', libelle: 'Supprimer', onPress: supprimer, danger: true },
+        ]}
+      />
     </View>
   );
 }
