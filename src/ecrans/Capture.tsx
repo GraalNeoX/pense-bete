@@ -2,7 +2,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as db from '../db';
-import { analyserTexte, formatJourHeure } from '../dates';
+import { analyserTexte, detecterType, formatJourHeure } from '../dates';
 import { Aller, ModeCapture } from '../navigation';
 import { majRappelTri } from '../notifications';
 import { C, OMBRE, S } from '../theme';
@@ -48,7 +48,11 @@ export default function Capture({
   /** Texte reçu par "Partager vers Pense-bête" */
   texteInitial?: string;
 }) {
-  const [mode, setMode] = useState<ModeCapture>(modeInitial ?? (versIdees ? 'idee' : typeInitial ?? 'tache'));
+  const [mode, setMode] = useState<ModeCapture>(
+    modeInitial ?? (versIdees ? 'idee' : typeInitial ?? detecterType(texteInitial ?? '') ?? 'tache')
+  );
+  // Type choisi à la main (ou imposé par le widget) : on ne le change plus d'après le texte
+  const modeManuel = useRef(!!(modeInitial || versIdees || typeInitial));
   const [titre, setTitre] = useState(texteInitial ?? '');
   const [note, setNote] = useState('');
   const [avecNote, setAvecNote] = useState(false);
@@ -115,7 +119,10 @@ export default function Capture({
             return (
               <Pressable
                 key={m.mode}
-                onPress={() => setMode(m.mode)}
+                onPress={() => {
+                  modeManuel.current = true;
+                  setMode(m.mode);
+                }}
                 style={({ pressed }) => [
                   {
                     flex: 1,
@@ -146,6 +153,8 @@ export default function Capture({
             onChangeText={(t) => {
               setTitre(t);
               if (alerte) setAlerte(false);
+              // « dentiste jeudi » → RDV, « penser à … » → Rappel, sinon Tâche
+              if (!modeManuel.current) setMode(detecterType(t) ?? 'tache');
             }}
             autoFocus
             multiline

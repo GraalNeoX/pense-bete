@@ -1,9 +1,9 @@
 // Tri guidé : les éléments de la pile, un par un
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as cal from '../calendar';
 import * as db from '../db';
-import { analyserTexte, formatJourHeure, Heure, texteHeure } from '../dates';
+import { analyserTexte, detecterType, formatJourHeure, Heure, texteHeure } from '../dates';
 import { Aller } from '../navigation';
 import { majRappelTri } from '../notifications';
 import { choisirHeure } from '../pickers';
@@ -38,6 +38,9 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
   const [repetition, setRepetition] = useState<Repetition | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [traites, setTraites] = useState(0);
+  // Ce que l'utilisateur a choisi lui-même n'est plus modifié automatiquement d'après le texte
+  const manuel = useRef({ type: false, horaire: false, heure: false });
+  const typeDeBase = useRef<TypeAjout>('tache');
 
   // Charge l'élément courant (en sautant ceux qui ne sont plus dans la pile)
   useEffect(() => {
@@ -49,7 +52,9 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
         const sugg = analyserTexte(e.titre);
         setEl(e);
         setTitre(e.titre);
-        setType(TYPES[e.type] ? e.type : 'tache');
+        manuel.current = { type: false, horaire: false, heure: false };
+        typeDeBase.current = TYPES[e.type] ? e.type : 'tache';
+        setType(detecterType(e.titre) ?? typeDeBase.current);
         setAvecHeure(!!sugg?.heure);
         setHeure(sugg?.heure ?? null);
         setDuree(60);
@@ -62,6 +67,28 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
   }, [index, ids]);
 
   const suggestion = useMemo(() => analyserTexte(titre), [titre]);
+
+  // Présélection mise à jour pendant que le texte est modifié
+  useEffect(() => {
+    if (!el) return;
+    if (!manuel.current.type) setType(detecterType(titre) ?? typeDeBase.current);
+    if (!manuel.current.horaire) setAvecHeure(!!suggestion?.heure);
+    if (!manuel.current.heure) setHeure(suggestion?.heure ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [titre]);
+
+  const choisirType = (t: TypeAjout) => {
+    manuel.current.type = true;
+    setType(t);
+  };
+  const choisirHoraire = (v: boolean) => {
+    manuel.current.horaire = true;
+    setAvecHeure(v);
+  };
+  const choisirHeureRapide = (h: Heure) => {
+    manuel.current.heure = true;
+    setHeure(h);
+  };
 
   function suivant() {
     setTraites((n) => n + 1);
@@ -98,7 +125,7 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
 
   async function autreHeure() {
     const h = await choisirHeure(heure ?? { h: 9, m: 0 });
-    if (h) setHeure(h);
+    if (h) choisirHeureRapide(h);
   }
 
   function ouvrirListe() {
@@ -174,7 +201,7 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
           {!!el.note && <Text style={[S.texte, { color: C.doux }]}>{el.note}</Text>}
           <View style={S.enveloppe}>
             {ORDRE_TYPES.map((t) => (
-              <Puce key={t} texte={`${TYPES[t].emoji} ${TYPES[t].libelle}`} actif={type === t} couleur={TYPES[t].couleur} onPress={() => setType(t)} />
+              <Puce key={t} texte={`${TYPES[t].emoji} ${TYPES[t].libelle}`} actif={type === t} couleur={TYPES[t].couleur} onPress={() => choisirType(t)} />
             ))}
             <Puce texte={nbListes ? '🛒 Liste ✓' : '🛒 + Liste'} couleur="#00838F" actif={nbListes > 0} onPress={ouvrirListe} />
           </View>
@@ -200,8 +227,8 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
           {!info.heureObligatoire && (
             <Section titre="Horaire">
               <View style={S.enveloppe}>
-                <Puce texte="Toute la journée" actif={!avecHeure} onPress={() => setAvecHeure(false)} />
-                <Puce texte="À une heure précise" actif={avecHeure} onPress={() => setAvecHeure(true)} />
+                <Puce texte="Toute la journée" actif={!avecHeure} onPress={() => choisirHoraire(false)} />
+                <Puce texte="À une heure précise" actif={avecHeure} onPress={() => choisirHoraire(true)} />
               </View>
             </Section>
           )}
@@ -210,7 +237,7 @@ export default function Tri({ ids, aller }: { ids: number[]; aller: Aller }) {
             <Section titre="Heure">
               <View style={S.enveloppe}>
                 {HEURES_RAPIDES.map((r) => (
-                  <Puce key={r.libelle} texte={r.libelle} actif={memeHeure(r.heure, heure)} onPress={() => setHeure(r.heure)} />
+                  <Puce key={r.libelle} texte={r.libelle} actif={memeHeure(r.heure, heure)} onPress={() => choisirHeureRapide(r.heure)} />
                 ))}
                 <Puce texte={heurePerso ? `⏱ ${texteHeure(heure!)}` : '⏱ Autre…'} actif={!!heurePerso} onPress={autreHeure} />
               </View>

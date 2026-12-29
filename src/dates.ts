@@ -141,3 +141,14 @@ export function analyserTexte(texte: string): Suggestion | null {
   if (!jour && heure) jour = auj; // une heure seule = aujourd'hui
   return { jour, heure };
 }
+
+// --- Détection du type d'après le texte ---
+
+/** « dentiste jeudi 10h » → rendez-vous ; « penser à appeler maman » → rappel ; sinon null */
+export function detecterType(texte: string): 'rdv' | 'rappel' | null {
+  const t = sansAccents(texte);
+  if (/\b(rdv|rendez[- ]vous|dentiste|medecin|docteur|kine|ophtalmo|orthodontiste|pediatre|veto|veterinaire|coiffeur|reunion|entretien|consultation)\b/.test(t))
+    return 'rdv';
+  if (/\b(rappel|rappeler|rappelle[- ]moi|penser a|pense a|ne pas oublier|n'oublie pas|oublie pas)\b/.test(t)) return 'rappel';
+  return null;
+}
