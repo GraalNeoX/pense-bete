@@ -221,6 +221,26 @@ function analyserTexte(texte) {
   return { jour: jour || auj, heure };
 }
 
+// « dentiste jeudi 10h » → rendez-vous ; « penser à appeler maman » → rappel ; sinon null
+function detecterType(texte) {
+  const t = texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/\b(rdv|rendez[- ]vous|dentiste|medecin|docteur|kine|ophtalmo|orthodontiste|pediatre|veto|veterinaire|coiffeur|reunion|entretien|consultation)\b/.test(t)) return 'rdv';
+  if (/\b(rappel|rappeler|rappelle[- ]moi|penser a|pense a|ne pas oublier|n'oublie pas|oublie pas)\b/.test(t)) return 'rappel';
+  return null;
+}
+
+/** Redessine la page en gardant le curseur dans le champ en cours de saisie */
+function rendreEnGardantSaisie(id) {
+  const champ = document.getElementById(id);
+  const pos = champ ? champ.selectionStart : null;
+  rendre();
+  const nouveau = document.getElementById(id);
+  if (nouveau) {
+    nouveau.focus();
+    if (pos !== null) nouveau.setSelectionRange(pos, pos);
+  }
+}
+
 // =====================================================================================
 // Données et synchronisation
 // =====================================================================================
@@ -493,21 +513,39 @@ const P = {}; // réglages en cours par élément : { type, avecHeure, heure, du
 function etatPlanif(e) {
   if (!P[e.uid]) {
     const s = analyserTexte(e.titre);
-    P[e.uid] = { type: TYPES[e.type] ? e.type : 'tache', avecHeure: !!(e.heure || s?.heure), heure: e.heure || s?.heure || '', duree: e.dureeMin || 60, repetition: e.repetition || '' };
+    const base = TYPES[e.type] ? e.type : 'tache';
+    P[e.uid] = {
+      texte: e.titre, base, type: e.jour ? base : detecterType(e.titre) ?? base,
+      avecHeure: !!(e.heure || s?.heure), heure: e.heure || s?.heure || '', duree: e.dureeMin || 60, repetition: e.repetition || '',
+      manuel: { type: !!e.jour, avecHeure: !!e.jour, heure: !!e.jour }, // en replanification : on garde l'existant
+    };
   }
   return P[e.uid];
 }
+/** Le titre change dans le tri : la présélection suit (type, horaire, heure), sauf ce qui a été choisi à la main */
+function titreTri(u, valeur) {
+  const p = P[u];
+  if (!p) return;
+  p.texte = valeur;
+  const s = analyserTexte(valeur);
+  if (!p.manuel.type) p.type = detecterType(valeur) ?? p.base;
+  if (!p.manuel.avecHeure) p.avecHeure = !!s?.heure;
+  if (!p.manuel.heure) p.heure = s?.heure || '';
+  rendreEnGardantSaisie('tri-titre');
+}
+
 function panneauPlanif(e, contexte) {
   const p = etatPlanif(e);
   const t = TYPES[p.type];
   const besoinHeure = t.heureObligatoire || p.avecHeure;
-  const s = contexte === 'tri' ? analyserTexte(e.titre) : null;
+  const s = contexte === 'tri' ? analyserTexte(p.texte ?? e.titre) : null;
   const puce = (txt, actif, js, coul = 'var(--primaire)') =>
     `<button class="puce ${actif ? 'actif' : ''}" style="${actif ? `background:${coul};border-color:${coul}` : ''}" onclick="${js}">${txt}</button>`;
-  const maj = (k, v) => `P['${e.uid}'].${k}=${v};rendre()`;
+  const maj = (k, v) => `P['${e.uid}'].${k}=${v};if(P['${e.uid}'].manuel&&'${k}' in P['${e.uid}'].manuel)P['${e.uid}'].manuel.${k}=true;rendre()`;
   return `<div class="pile">
     ${contexte === 'tri' ? `<div class="carte bord" style="border-left-color:${t.couleur}">
-      <input class="champ" style="border:0;padding:0;font-size:19px;font-weight:700" value="${esc(e.titre)}" onchange="modifierEl(D.elements['${e.uid}'],{titre:this.value})">
+      <input class="champ" id="tri-titre" style="border:0;padding:0;font-size:19px;font-weight:700" value="${esc(p.texte ?? e.titre)}"
+        oninput="titreTri('${e.uid}',this.value)" onchange="modifierEl(D.elements['${e.uid}'],{titre:this.value})">
       ${e.note ? `<div class="doux" style="margin-top:6px">${esc(e.note)}</div>` : ''}
       <div class="enveloppe" style="margin-top:10px">${Object.entries(TYPES).map(([k, v]) => puce(`${v.emoji} ${v.libelle}`, p.type === k, maj('type', `'${k}'`), v.couleur)).join('')}
       ${puce(listesDe(e.uid).length ? '🛒 Liste ✓' : '🛒 + Liste', listesDe(e.uid).length > 0, `ouvrirListeDe('${e.uid}')`, 'var(--liste)')}</div>
@@ -537,7 +575,9 @@ function planifierDepuisPanneau(u, jourCle, heureProposee) {
   let heure = heureProposee || ((t.heureObligatoire || p.avecHeure) ? p.heure : '');
   if ((t.heureObligatoire || p.avecHeure) && !heure) { alert("Choisis d'abord une heure."); return; }
   const duree = p.type === 'rdv' ? p.duree : p.type === 'rappel' ? 15 : 30;
-  planifierEl(e, depuisCle(jourCle), heure, duree, { type: p.type, repetition: p.repetition });
+  const extra = { type: p.type, repetition: p.repetition };
+  if (p.texte && p.texte.trim() && p.texte !== e.titre) extra.titre = p.texte.trim();
+  planifierEl(e, depuisCle(jourCle), heure, duree, extra);
   delete P[u];
   V.fenetre = null;
   toast(`Planifié ${formatJour(depuisCle(jourCle))}${heure ? ' à ' + heure : ''} ✔`);
@@ -647,9 +687,10 @@ function vueReglages() {
 
 // ---------- Saisie (fenêtre) ----------
 const MODES = [['tache', '✅', 'Tâche', 'var(--tache)'], ['rappel', '⏰', 'Rappel', 'var(--rappel)'], ['rdv', '📅', 'RDV', 'var(--rdv)'], ['idee', '💡', 'Idée', 'var(--idee)'], ['liste', '🛒', 'Liste', 'var(--liste)']];
-const C = { mode: 'tache', texte: '', note: '', articles: '', ajoutes: 0 };
+const C = { mode: 'tache', texte: '', note: '', articles: '', ajoutes: 0, modeManuel: false };
 function ouvrirCapture(mode) {
-  Object.assign(C, { mode, texte: '', note: '', articles: '', ajoutes: 0 });
+  // Bouton « + Nouveau pense-bête » : le type suivra le texte ; ouverture pour une idée : type imposé
+  Object.assign(C, { mode, texte: '', note: '', articles: '', ajoutes: 0, modeManuel: mode !== 'tache' });
   V.fenetre = fenetreCapture;
   rendre();
   setTimeout(() => $('#capture-texte')?.focus());
@@ -661,13 +702,13 @@ function fenetreCapture() {
     <div class="ligne" style="justify-content:space-between"><h1 style="font-size:22px">${{ tache: 'Nouvelle tâche', rappel: 'Nouveau rappel', rdv: 'Nouveau rendez-vous', idee: 'Nouvelle idée', liste: 'Nouvelle liste' }[C.mode]}</h1>
       <button class="b disc" onclick="fermer()">✕</button></div>
     <div class="modes">${MODES.map(([m, e, l, c]) => `<button class="mode ${C.mode === m ? 'actif' : ''}" style="${C.mode === m ? `background:${c}` : ''}"
-      onclick="C.texte=$('#capture-texte').value;C.mode='${m}';rendre();setTimeout(()=>$('#capture-texte').focus())"><div style="font-size:22px">${e}</div><span>${l}</span></button>`).join('')}</div>
+      onclick="C.texte=$('#capture-texte').value;C.mode='${m}';C.modeManuel=true;rendre();setTimeout(()=>$('#capture-texte').focus())"><div style="font-size:22px">${e}</div><span>${l}</span></button>`).join('')}</div>
     <div class="carte pile" style="gap:8px">
       <textarea class="champ" id="capture-texte" style="border:0;font-size:17px" placeholder="${C.mode === 'liste' ? 'Nom de la liste' : C.mode === 'idee' ? 'Ton idée…' : 'Ex. : appeler le garage jeudi 10h'}"
-        oninput="C.texte=this.value;const s=TYPES[C.mode]&&analyserTexte(this.value);$('#capture-date').innerHTML=s&&s.jour?'✨ Date repérée : <b>'+formatJour(s.jour)+(s.heure?' à '+s.heure:'')+'</b>':''"
+        oninput="saisieCapture(this.value);const s=TYPES[C.mode]&&analyserTexte(this.value);$('#capture-date').innerHTML=s&&s.jour?'✨ Date repérée : <b>'+formatJour(s.jour)+(s.heure?' à '+s.heure:'')+'</b>':''"
         onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();validerCapture('${C.mode === 'idee' ? 'idees' : 'pile'}')}">${esc(C.texte)}</textarea>
       ${C.mode === 'liste' ? `<textarea class="champ" id="capture-articles" placeholder="Articles, un par ligne (facultatif)"></textarea>`
-        : `<textarea class="champ" id="capture-note" placeholder="Détails (facultatif)"></textarea>`}
+        : `<textarea class="champ" id="capture-note" placeholder="Détails (facultatif)" oninput="C.note=this.value">${esc(C.note)}</textarea>`}
     </div>
     <div class="doux" id="capture-date">${s && s.jour ? `✨ Date repérée : <b>${formatJour(s.jour)}${s.heure ? ' à ' + s.heure : ''}</b>` : ''}</div>
     ${estType ? `<div class="actions3">
@@ -679,6 +720,17 @@ function fenetreCapture() {
     ${C.ajoutes ? `<div class="bandeau vert">✓ ${C.ajoutes} ajouté(s) — tu peux en saisir un autre.</div>` : ''}
   </div>`;
 }
+/** Texte tapé dans la saisie : le type (Tâche / Rappel / RDV) suit le texte tant qu'il n'est pas choisi à la main */
+function saisieCapture(valeur) {
+  C.texte = valeur;
+  if (C.modeManuel || !TYPES[C.mode]) return;
+  const nouveau = detecterType(valeur) ?? 'tache';
+  if (nouveau !== C.mode) {
+    C.mode = nouveau;
+    rendreEnGardantSaisie('capture-texte');
+  }
+}
+
 function validerCapture(ou) {
   const texte = $('#capture-texte').value.trim();
   if (!texte) { $('#capture-texte').focus(); toast("Écris d'abord quelque chose ✍️"); return; }
@@ -693,7 +745,7 @@ function validerCapture(ou) {
   }
   const e = ajouterElement(type, texte, note, ou === 'idees' ? 'unjour' : 'inbox');
   if (ou === 'planifier') { V.fenetre = null; aller('pile', { triUid: e.uid }); return; }
-  Object.assign(C, { texte: '', ajoutes: C.ajoutes + 1 });
+  Object.assign(C, { texte: '', note: '', ajoutes: C.ajoutes + 1 });
   rendre();
   setTimeout(() => $('#capture-texte')?.focus());
 }
